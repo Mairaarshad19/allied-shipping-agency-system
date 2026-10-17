@@ -1,15 +1,20 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql`. Checked by `db/tests/schema_checks.sql`.
+Source of truth: `db/migrations/0001_init.sql` and `db/migrations/0002_org_jobs_core.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
   organizations ||--o{ users : has
+  organizations ||--o{ org_settings : configures
   organizations ||--o{ parties : has
   organizations ||--o{ jobs : has
   organizations ||--o{ milestone_types : defines
   parties ||--o{ jobs : "client / carrier"
   jobs ||--o{ job_parties : "shipper, consignee..."
+  jobs ||--o{ job_references : identifies
+  jobs ||--o{ containers : contains
+  jobs ||--o{ voyages : travels
+  parties ||--o{ voyages : carries
   jobs ||--o{ rates : "append-only"
   jobs ||--o{ job_milestones : has
   milestone_types ||--o{ job_milestones : typed
@@ -40,18 +45,20 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 
 **Milestones are data.** `milestone_types` holds the catalogue per tenant (code, order, required or not, chatbot or system, question wording, applicable modes). "Missing fields for a job" is a query: required, active, applicable types with no row in `job_milestones`.
 
+**Jobs and references.** Jobs use human-readable numbers in the form `ASA-YYYY-NNNN`. The prefix comes from the existing `organizations.job_prefix` column and the yearly counter is independent for each organization. The year uses the organization's timezone. Existing job numbers are preserved during the upgrade. Origin and destination are nullable free-text place names, with optional UN/LOCODE columns, plus POL, POD, terminal, service type, and nullable direction.
+
+`job_references` stores legacy booking IDs, BL numbers, shipping-line booking references, CRO references, and other references. A trigram index supports search, so a legacy booking such as `551` is not lost. Each job can have many containers and voyages. Container numbers may be unknown and are validated only when supplied. Voyages keep estimated and actual departure/arrival timestamps in separate columns.
+
 **Job status**
 
 ```
-open -> complete -> ready_to_bill -> invoiced
-  \        \                          |
-   +--------+--> cancelled            +-- (invoice voided) --> ready_to_bill
+operational_status: new -> booked -> in_transit -> arrived -> delivered -> closed
+financial_status: not_invoiced -> invoiced -> partly_paid -> paid
 ```
 
-- `open -> complete`: automatic, when every required chatbot-collected milestone exists.
-- `complete -> ready_to_bill`: user action; requires a current selling rate.
-- `ready_to_bill -> invoiced`: automatic on invoice issue (also records the `INVOICED` system milestone).
-- `cancelled`: owner only, from `open` or `complete`.
+Both fields are configurable text values with checks for the current allowed values. `cancelled` is an operational status and `overdue` is a financial status. The old single `status` value is mapped during the migration and then removed.
+
+**Organization settings.** `org_settings` stores JSON values per organization. Phase 1R keeps `base_currency`, `job_prefix`, and `timezone` in `organizations`, and seeds only `staff_full_access` as `true`. Lookup tables can be considered later if status values need admin-managed labels or workflows.
 
 ## Analytics layer (built in Phase 6)
 

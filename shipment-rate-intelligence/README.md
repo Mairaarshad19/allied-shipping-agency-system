@@ -21,16 +21,16 @@ FastAPI (Python 3.12), PostgreSQL 16, Redis, React + TypeScript, ReportLab, an L
 ```bash
 cp .env.example .env
 docker compose up -d
-psql postgresql://migrator:change_me@localhost:5432/shipment -f db/migrations/0001_init.sql
-psql postgresql://migrator:change_me@localhost:5432/shipment -f db/dev-setup.sql
+psql postgresql://migrator:change_me@localhost:5433/shipment -f db/migrations/0001_init.sql
+psql postgresql://migrator:change_me@localhost:5433/shipment -f db/dev-setup.sql
 ```
 
 Check the schema on a scratch database (not your real one, it inserts test rows):
 
 ```bash
 createdb -U migrator -h localhost shipment_test
-psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5432/shipment_test -f db/migrations/0001_init.sql
-psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5432/shipment_test -f db/tests/schema_checks.sql
+psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_test -f db/migrations/0001_init.sql
+psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_test -f db/tests/schema_checks.sql
 ```
 
 Backend and frontend setup instructions are added in the phases that create them.
