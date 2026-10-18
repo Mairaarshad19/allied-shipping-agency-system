@@ -38,10 +38,24 @@ psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_
 The API is available at `http://localhost:8001` (host binding: `127.0.0.1:8001`).
 Set `CORS_ORIGINS` in `.env` to the frontend's origin, not the API URL; for the
 local frontend this defaults to `http://localhost:5173`.
+Replace `SESSION_SECRET` in `.env` with a random value of at least 32 bytes, for
+example `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The example
+placeholder is intentionally rejected at startup. `COOKIE_SECURE=false` is for
+localhost only; set it to `true` behind HTTPS.
 
 ```bash
 docker compose up -d --build backend
 ```
+
+Create the initial organization owner using the environment-provided migrator URL:
+
+```bash
+docker compose run --rm -it backend python scripts/create_first_users.py
+```
+
+The script prompts for the owner password without echoing it. In Git Bash on
+Windows, prefix the command with `winpty` only if Docker reports that input is
+not a TTY.
 
 ## Repository layout
 

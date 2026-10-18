@@ -24,10 +24,20 @@ class Database:
     def close(self) -> None:
         self.pool.close()
 
-    def check(self) -> bool:
+    def find_user_for_auth(self, email: str) -> dict[str, Any] | None:
         with self.pool.connection() as connection:
-            connection.execute("SELECT 1")
-        return True
+            return connection.execute(
+                "SELECT * FROM auth_find_user(%s)",
+                (email,),
+            ).fetchone()
+
+    def record_successful_login(self, org_id: UUID, user_id: UUID) -> None:
+        with self.transaction(org_id=org_id, user_id=user_id, change_reason="User login") as connection:
+            connection.execute(
+                "UPDATE users SET last_login_at = now(), failed_login_count = 0, locked_until = NULL "
+                "WHERE org_id = %s AND id = %s",
+                (org_id, user_id),
+            )
 
     @contextmanager
     def transaction(

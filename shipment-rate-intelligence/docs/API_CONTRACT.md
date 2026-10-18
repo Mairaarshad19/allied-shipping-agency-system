@@ -5,7 +5,7 @@ Agreed contract between backend and frontend. Phase 2 turns this into Pydantic s
 ## Conventions
 
 - Base path `/api/v1`. JSON only. HTTPS only outside local dev.
-- Auth: `Authorization: Bearer <access token>`. Everything except login, refresh and health requires it.
+- Auth: an HttpOnly, SameSite=Lax session cookie. Everything except `/health` and `/auth/login` requires a valid cookie.
 - IDs are UUIDs. Job numbers like `JOB-000123` are human labels, unique per organization.
 - Money is a string with 4 decimals (`"1250.0000"`) plus a 3-letter currency code. Timestamps are ISO 8601 UTC.
 - Lists use keyset pagination: `?limit=50&cursor=<opaque>` returns `{ "items": [...], "next_cursor": "..." | null }`. `limit` max 200.
@@ -47,10 +47,8 @@ Roles: **S** = staff and owner, **O** = owner only.
 ### Auth
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | public | `{email, password}` -> `{access_token, refresh_token, expires_in, user}`. 5 attempts, then 15 min lock |
-| POST | `/auth/refresh` | public | rotates the refresh token; reuse of an old one revokes the whole session |
-| POST | `/auth/logout` | S | revokes the refresh token family |
-| GET | `/auth/me` | S | user, role, organization (name, base currency, timezone) |
+| POST | `/auth/login` | public | `{email, password}` -> `{status: "ok"}` and sets the session cookie; failures always return the same message |
+| POST | `/auth/logout` | S | expires the session cookie |
 
 ### Users and settings
 | Method | Path | Role |
@@ -123,8 +121,7 @@ Roles: **S** = staff and owner, **O** = owner only.
 ### Health
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/health/live` | process is up |
-| GET | `/health/ready` | database reachable; Redis and worker reported as degraded, not failed |
+| GET | `/health` | process is up; public |
 
 ## Role visibility
 

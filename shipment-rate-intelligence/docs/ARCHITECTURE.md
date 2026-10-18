@@ -42,7 +42,7 @@ flowchart LR
 
 | Module | Owns |
 |---|---|
-| auth | users, login, refresh tokens, role checks |
+| auth | users, login, signed session cookies, role checks |
 | parties | clients, carriers, shippers, consignees |
 | jobs | job record, job number, status transitions |
 | rates | append-only buying/selling rates, FX locking |
@@ -75,7 +75,7 @@ backend/tests/       unit/  integration/  load/
 ## Request flow
 
 1. Middleware assigns a request id, logs in JSON, applies rate limits (Redis).
-2. JWT is verified, `org_id` and `role` are read from it.
+2. The signed session cookie is verified, and `org_id`, `user_id`, and `role` are read from its claims.
 3. A DB transaction starts and runs `SET LOCAL app.org_id = '<uuid>'`. From here Postgres RLS filters every query to that tenant, even if application code forgets a `WHERE`.
 4. The service does its work, writes audit rows and outbox events in the same transaction, commits.
 5. Response goes out. Any slow follow-up work (PDF, analytics refresh, cache invalidation) happens in the worker.
