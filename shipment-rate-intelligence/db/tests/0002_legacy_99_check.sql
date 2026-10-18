@@ -15,5 +15,13 @@ DO $$ BEGIN
      OR (SELECT financial_status FROM jobs WHERE job_number = 'LEGACY-2') <> 'invoiced' THEN
     RAISE EXCEPTION 'FAILED: legacy statuses mapped incorrectly';
   END IF;
+  IF (SELECT count(*) FROM shipment_events
+      WHERE org_id = 'eeeeeeee-0000-0000-0000-000000000005'
+        AND job_id = 'eeeeeeee-3333-0000-0000-000000000005') <> 1
+     OR NOT EXISTS (SELECT 1 FROM shipment_events
+                    WHERE org_id = 'eeeeeeee-0000-0000-0000-000000000005'
+                      AND notes LIKE 'Migrated from job_milestones code: PICKUP%') THEN
+    RAISE EXCEPTION 'FAILED: legacy milestone was not copied to shipment_events';
+  END IF;
   RAISE NOTICE 'ok: legacy jobs, numbers, clients, and statuses preserved';
 END $$;

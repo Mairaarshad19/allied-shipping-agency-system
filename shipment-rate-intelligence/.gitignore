@@ -10,3 +10,5 @@ dist/
 storage/
 *.log
 .DS_Store
+test-db-output.txt
+test-output.txt
