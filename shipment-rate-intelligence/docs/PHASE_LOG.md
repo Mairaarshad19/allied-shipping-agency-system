@@ -1,5 +1,41 @@
 # Phase Log
 
+## Phase 1R COMPLETE
+
+| Migration | Scope |
+|---|---|
+| `0001_init.sql` | Database foundation, tenancy, jobs, rates, invoices, chat, audit, and reliability plumbing |
+| `0002_org_jobs_core.sql` | Organization settings, job numbering, references, containers, voyages, and split statuses |
+| `0003_charges_rates.sql` | Buy/sell charges, locked FX, revisions, and profit reporting |
+| `0004_events_workflow.sql` | Shipment events, legacy milestone migration, reminders, and job attention |
+| `0005_documents.sql` | Document types, immutable versions, forwarding, missing-document view, and reminders |
+| `0006_finance.sql` | Multi-invoice finance, supplier bills, payments, balances, and overdue reminders |
+| `0007_audit_chat.sql` | Full audit coverage, job history, and confirm-before-save chatbot proposals |
+
+### Final validation
+
+- Full migration, main checks, legacy upgrade, and concurrency suite: **69 pass notices, 0 failures/errors**.
+- Raw verification confirmed audit old/new values and reasons, proposal confirmation and idempotency, resulting event audit, and unknown-action rejection.
+
+### Known gaps / next phase
+
+Backend (FastAPI), job page, attention dashboard.
+
+## Phase 1R, Step 6: audit trail and chatbot proposals
+
+### Changed
+
+- Added audit trigger coverage for jobs, references, containers, voyages, charges, events, documents, finance, parties, and organization settings.
+- Audit rows capture old values, new values, changed fields, actor, request context, timestamp, and `app.change_reason`.
+- Added `job_history` as a combined event and audit timeline.
+- Added `chat_proposals` with a whitelist of actions. The chatbot proposes changes; `apply_chat_proposal` validates and performs the real write only after confirmation.
+- Added idempotent confirmation, rejection, expiry, tenant checks, RLS, and least-privilege function grants.
+
+### Tests
+
+- Full migrations, checks, legacy upgrade, and concurrency checks ran on fresh scratch databases.
+- Real result: **69 pass notices, 0 failures/errors**.
+
 ## Phase 1R, Step 5: finance and outstanding balances
 
 ### Changed

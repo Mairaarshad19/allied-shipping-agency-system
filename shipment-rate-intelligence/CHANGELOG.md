@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 1R, Step 6
+
+- Added migration `db/migrations/0007_audit_chat.sql` with audit triggers for all business tables, changed-field capture, reasons, and the `job_history` view.
+- Added confirm-before-save `chat_proposals` with whitelisted actions, idempotent confirmation, rejection, expiry, tenant isolation, and least-privilege grants.
+- Real test result: 69 pass notices and 0 failures/errors from `scripts/test-db.ps1`.
+
 ## Phase 1R, Step 5
 
 - Added migration `db/migrations/0006_finance.sql` for multiple invoices per job, supplier bills, partial payments, locked payment FX, and outstanding-balance views.

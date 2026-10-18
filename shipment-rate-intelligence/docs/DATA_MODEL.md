@@ -1,6 +1,6 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0006_finance.sql`. Checked by the SQL files in `db/tests/`.
+Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0007_audit_chat.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
@@ -34,6 +34,7 @@ erDiagram
   supplier_bills ||--o{ supplier_bill_lines : has
   invoices ||--o{ payments_received : receives
   supplier_bills ||--o{ payments_made : pays
+  jobs ||--o{ chat_proposals : proposes
   users ||--o{ chat_sessions : opens
   jobs ||--o{ chat_sessions : "about"
   chat_sessions ||--o{ chat_messages : has
@@ -64,6 +65,8 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 **Documents.** `document_types` is configurable per organization and marks required documents independently for import and export. `documents` identifies one document type for a job. `document_versions` stores file metadata only; every revision is a new immutable file record with an automatically assigned version number. A final version supersedes earlier versions, and `document_forwards` records each recipient and channel without allowing updates or deletes. `job_missing_documents` reports required types with no usable version or with a final version that has never been forwarded.
 
 **Finance.** A job can have many invoices. Invoice numbers use the organization's `job_prefix`, `invoice_prefix`, timezone, and counter. Issued invoice amounts and snapshots are immutable; corrections require voiding and issuing a new revision. Supplier bills and partial payments are append-only where money movement is concerned. Payment FX is locked at recording time; missing rates leave `amount_base` null rather than guessing. Balance views report receivables and payables, and `sync_job_financial_status` explicitly updates the job's financial status.
+
+**Audit and chatbot proposals.** Business-table changes write append-only rows to `audit_log`, including before/after JSON, changed fields, actor, timestamp, and `app.change_reason`. `job_history` combines shipment events and audit records. `chat_proposals` is a confirmation boundary: the chatbot never writes business data directly, and only whitelisted, validated proposals can be applied.
 
 **Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Only one non-void invoice per job. Invoices are never deleted; to correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
 
