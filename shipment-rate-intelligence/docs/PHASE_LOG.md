@@ -21,6 +21,10 @@
 
 Backend (FastAPI), job page, attention dashboard.
 
+### Handoff
+
+Phase 1R database work is complete through migration `0007`. The next implementation step is to build the FastAPI service against the migration set, beginning with tenant-aware job and attention endpoints.
+
 ## Phase 1R, Step 6: audit trail and chatbot proposals
 
 ### Changed

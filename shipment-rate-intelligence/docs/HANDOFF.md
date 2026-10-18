@@ -1,5 +1,13 @@
 # Handoff: current state of the project
 
+## Phase 1R database completion
+
+Migrations `0001` through `0007` are complete and validated. The database now covers tenant-aware jobs, charges, shipment events, documents, finance, audit history, and confirm-before-save chatbot proposals.
+
+Known gaps / next phase: backend (FastAPI), job page, attention dashboard.
+
+Exact next step: build the tenant-aware FastAPI job lookup and attention endpoints against the completed migration set.: current state of the project
+
 Paste this file (or the matching summary from chat) into a new Claude chat to continue. Update it at the end of every phase.
 
 ## The project in one paragraph
