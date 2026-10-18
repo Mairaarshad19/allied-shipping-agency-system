@@ -7,14 +7,19 @@ from uuid import UUID
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, Request
+from fastapi import HTTPException, Query
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg import Error as PsycopgError
 from pydantic import BaseModel
 
 from .config import Settings, load_settings
 from .db import Database
+from .read_models import dashboard as read_dashboard
+from .read_models import job_detail as read_job_detail
+from .read_models import json_safe, search_jobs
 from .sessions import LoginRateLimiter, SessionClaims, SessionRevocations, issue_session, read_session
 
 SESSION_COOKIE_NAME = "asa_session"
@@ -104,8 +109,26 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return JSONResponse(status_code=401, content={"detail": LOGIN_FAILURE})
         return await request_validation_exception_handler(request, exc)
 
+    @app.exception_handler(PsycopgError)
+    async def hide_database_error(request: Request, exc: PsycopgError):
+        if exc.sqlstate == "23505":
+            return JSONResponse(status_code=409, content={"detail": "A record with those details already exists."})
+        if exc.sqlstate in {"23503", "23514", "23502"}:
+            return JSONResponse(status_code=422, content={"detail": "One or more linked or required values are invalid."})
+        return JSONResponse(status_code=400, content={"detail": "The database could not complete this request."})
+
     def get_database(request: Request) -> Database:
         return request.app.state.database
+
+    def session_claims(request: Request) -> SessionClaims:
+        return request.state.session
+
+    def read_transaction(db: Database, request: Request, claims: SessionClaims):
+        return db.transaction(
+            org_id=claims.org_id,
+            user_id=claims.user_id,
+            request_id=request.headers.get("X-Request-Id"),
+        )
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -175,9 +198,54 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return response
 
     @app.get("/jobs", response_model=JobListResponse)
-    def list_jobs(request: Request, db: Database = Depends(get_database)) -> JobListResponse:
-        claims: SessionClaims = request.state.session
-        return JobListResponse(jobs=fetch_jobs(db, org_id=claims.org_id, user_id=claims.user_id))
+    def list_jobs(
+        request: Request,
+        q: str | None = Query(default=None, min_length=1, max_length=200),
+        status: str | None = Query(default=None, max_length=40),
+        financial_status: str | None = Query(default=None, max_length=40),
+        client_id: UUID | None = None,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        db: Database = Depends(get_database),
+    ):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = search_jobs(
+                connection,
+                claims.org_id,
+                q,
+                status,
+                financial_status,
+                client_id,
+                limit,
+                offset,
+            )
+        return JSONResponse(content=json_safe(result))
+
+    @app.get("/dashboard")
+    def dashboard(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        db: Database = Depends(get_database),
+    ):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = read_dashboard(connection, claims.org_id, limit, offset)
+        return JSONResponse(content=json_safe(result))
+
+    @app.get("/jobs/{job_id}")
+    def get_job(
+        job_id: UUID,
+        request: Request,
+        db: Database = Depends(get_database),
+    ):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = read_job_detail(connection, claims.org_id, job_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return JSONResponse(content=json_safe(result))
 
     return app
 

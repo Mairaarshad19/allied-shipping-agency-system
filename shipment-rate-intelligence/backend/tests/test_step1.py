@@ -146,7 +146,7 @@ def test_login_sets_secure_session_cookie_and_authorizes_jobs() -> None:
     assert "SameSite=lax" in cookie
     assert "Secure" not in cookie
     assert jobs.status_code == 200
-    assert jobs.json() == {"jobs": []}
+    assert jobs.json()["items"] == []
     assert database.login_updates == [(org_id, user_id)]
 
 
@@ -345,13 +345,13 @@ def test_jobs_are_isolated_by_rls_using_real_fixture_data() -> None:
             )
             assert login.status_code == 200
             assert "HttpOnly" in login.headers["set-cookie"]
-            assert len(client.get("/jobs").json()["jobs"]) == 1
+            assert len(client.get("/jobs").json()["items"]) == 1
 
             client.cookies.set(
                 "asa_session",
                 issue_session(user_a, org_b, "owner", TEST_SECRET, 900),
             )
-            assert client.get("/jobs").json() == {"jobs": []}
+            assert client.get("/jobs").json()["items"] == []
     finally:
         with psycopg.connect(migration_url) as migrator:
             with migrator.cursor() as cursor:

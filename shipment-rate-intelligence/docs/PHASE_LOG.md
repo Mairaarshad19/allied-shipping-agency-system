@@ -2,6 +2,7 @@
 
 ## Phase 2A implementation notes
 
+- Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.
 - Step 5 migration runner must baseline the existing main `shipment` database, which
   has already been migrated through `0007` by hand. Before recording `0001`-`0007`
   as applied in `schema_migrations`, verify the existing schema (including `containers`

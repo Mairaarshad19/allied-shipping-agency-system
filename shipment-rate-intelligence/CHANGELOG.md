@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 2A, Step 3
+
+- Added authenticated dashboard, tenant-scoped job search, and complete job-detail read endpoints.
+- Added bounded limit/offset pagination, trigram-backed contains search, and Decimal-to-string JSON serialization.
+
 ## Phase 1R, Step 6
 
 - Added migration `db/migrations/0007_audit_chat.sql` with audit triggers for all business tables, changed-field capture, reasons, and the `job_history` view.

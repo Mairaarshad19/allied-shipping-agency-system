@@ -68,9 +68,10 @@ Roles: **S** = staff and owner, **O** = owner only.
 ### Jobs
 | Method | Path | Role | Notes |
 |---|---|---|---|
+| GET | `/dashboard` | S | active jobs, attention, reminders, missing documents, finance, overdue invoices, and profit; `limit` max 100, `offset` |
 | POST | `/jobs` | S | `{client_id, carrier_id?, mode, origin, destination, incoterm?, cargo_description?, client_reference?, parties?[]}` -> job with generated `job_number`. Optionally takes `buying` and `selling` rate objects so a job can be quoted in one call |
-| GET | `/jobs` | S | filters: `status`, `client_id`, `carrier_id`, `q` (job number or reference), `created_from`, `created_to` |
-| GET | `/jobs/{id}` | S | |
+| GET | `/jobs` | S | filters: `status`, `financial_status`, `client_id`, `q` (job number, legacy booking ID, BL number, container number, or client name); `limit` max 100, `offset` |
+| GET | `/jobs/{id}` | S | complete job page: references, containers, voyages, timeline, charges/profit, documents, finance, reminders, and history |
 | PATCH | `/jobs/{id}` | S | `If-Match` required; not allowed once invoiced |
 | POST | `/jobs/{id}/ready-to-bill` | S | needs status `complete` and a current selling rate |
 | POST | `/jobs/{id}/cancel` | O | `{reason}` |
