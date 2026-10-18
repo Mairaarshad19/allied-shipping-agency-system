@@ -89,7 +89,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Content-Type"],
     )
 
@@ -247,6 +247,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=404, detail="Job not found")
         return JSONResponse(content=json_safe(result))
 
+    from .write_routes import router as write_router
+
+    app.include_router(write_router)
     return app
 
 

@@ -72,6 +72,18 @@ Roles: **S** = staff and owner, **O** = owner only.
 | POST | `/jobs` | S | `{client_id, carrier_id?, mode, origin, destination, incoterm?, cargo_description?, client_reference?, parties?[]}` -> job with generated `job_number`. Optionally takes `buying` and `selling` rate objects so a job can be quoted in one call |
 | GET | `/jobs` | S | filters: `status`, `financial_status`, `client_id`, `q` (job number, legacy booking ID, BL number, container number, or client name); `limit` max 100, `offset` |
 | GET | `/jobs/{id}` | S | complete job page: references, containers, voyages, timeline, charges/profit, documents, finance, reminders, and history |
+| PATCH | `/jobs/{id}` | S | route/status/notes; body `version` required, stale version returns `409` |
+| POST | `/jobs/{id}/references` | S | creates a job reference; requires `Idempotency-Key` |
+| POST | `/jobs/{id}/containers` | S | creates a container; container number may be added later |
+| PATCH | `/containers/{id}` | S | updates container number or notes |
+| POST | `/jobs/{id}/voyages` | S | creates a voyage; requires `Idempotency-Key` |
+| POST | `/jobs/{id}/events` | S | records an event at its supplied occurrence time; requires `Idempotency-Key` |
+| POST | `/events/{id}/correct` | S | appends a correction event; original event remains immutable |
+| POST | `/jobs/{id}/charges` | S | creates a buy/sell charge; requires `Idempotency-Key` |
+| PATCH | `/charges/{id}` | S | updates an uninvoiced charge with version check |
+| POST | `/charges/{id}/void` | S | voids an uninvoiced charge |
+| POST | `/charges/{id}/lock-rate` | S | locks stored FX; missing rate returns `409` |
+| POST | `/exchange-rates` | S | records a manual FX rate; requires `Idempotency-Key` |
 | PATCH | `/jobs/{id}` | S | `If-Match` required; not allowed once invoiced |
 | POST | `/jobs/{id}/ready-to-bill` | S | needs status `complete` and a current selling rate |
 | POST | `/jobs/{id}/cancel` | O | `{reason}` |

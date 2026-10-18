@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 2A, Step 4a
+
+- Added audited, tenant-scoped job, reference, container, voyage, event/correction, charge, and manual exchange-rate write endpoints.
+- Added optimistic version checks, transactional idempotency for create requests, outbox records, Decimal validation, and clear conflict/validation responses.
+
 ## Phase 2A, Step 3
 
 - Added authenticated dashboard, tenant-scoped job search, and complete job-detail read endpoints.
