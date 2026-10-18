@@ -1,5 +1,24 @@
 # Phase Log
 
+## Phase 1R, Steps 2-3: charges, rates, events, and reminders
+
+### Changed
+
+- Added `0003_charges_rates.sql` with configurable charge types and tenant-owned buy/sell `job_charges`.
+- Added locked exchange-rate handling, base-currency amounts, append-only `job_charge_revisions`, and the `job_profit` view.
+- Added `0004_events_workflow.sql` with configurable event types and append-only `shipment_events`.
+- Added correction-aware `current_events`; legacy `job_milestones` are preserved and copied into events with their original code in notes.
+- Added seeded reminder rules, idempotent `evaluate_reminders`, automatic resolution when a condition is fixed, and the `job_attention` dashboard view.
+- Kept `job_milestones` for compatibility while new workflow writes use `shipment_events`.
+- Applied forced RLS, composite tenant foreign keys, restricted deletes, update timestamps, indexes, and least-privilege grants for the new tables.
+
+### Tests
+
+- `scripts/test-db.ps1` ran all migrations and checks on fresh main and legacy-upgrade scratch databases.
+- The suite also ran the 30 parallel job-number inserts.
+- Real result: **48 pass notices, 0 failures/errors**.
+- Both scratch databases were dropped by the runner.
+
 ## Phase 1R, Step 1: organization and jobs core
 
 ### Changed

@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 1R, Steps 2-3
+
+- Added migration `db/migrations/0003_charges_rates.sql` for organization charge types, buy/sell job charges, locked FX rates, append-only charge revisions, and the `job_profit` view.
+- Added migration `db/migrations/0004_events_workflow.sql` for append-only shipment events, correction-aware current events, deterministic reminders, and the `job_attention` view.
+- Preserved legacy milestones by migrating them to `shipment_events`; `job_milestones` remains for compatibility.
+- Real test result: 48 pass notices and 0 failures/errors from `scripts/test-db.ps1`. Both scratch databases were dropped by the runner.
+
 ## Phase 1R, Step 1
 
 - Added migration `db/migrations/0002_org_jobs_core.sql` for organization settings, configurable yearly job numbers, job references, split job statuses, containers, and voyages.

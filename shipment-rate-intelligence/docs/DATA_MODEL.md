@@ -1,6 +1,6 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql` and `db/migrations/0002_org_jobs_core.sql`. Checked by the SQL files in `db/tests/`.
+Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0004_events_workflow.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
@@ -16,8 +16,14 @@ erDiagram
   jobs ||--o{ voyages : travels
   parties ||--o{ voyages : carries
   jobs ||--o{ rates : "append-only"
+  jobs ||--o{ job_charges : "buy / sell"
+  charge_types ||--o{ job_charges : defines
+  job_charges ||--o{ job_charge_revisions : revises
   jobs ||--o{ job_milestones : has
   milestone_types ||--o{ job_milestones : typed
+  jobs ||--o{ shipment_events : records
+  event_types ||--o{ shipment_events : defines
+  jobs ||--o{ reminders : "needs attention"
   jobs ||--o{ invoices : "one live at a time"
   invoices ||--o{ invoice_lines : has
   users ||--o{ chat_sessions : opens
@@ -40,6 +46,12 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 **FX lock.** Each rate row stores the currency, the organization's base currency, the rate used, where it came from and when. `amount_base` is a generated column. Same-currency rows must be rate 1 / `identity`.
 
 **Margin** = sum of current selling `amount_base` minus sum of current buying `amount_base`, in the organization's base currency (view `job_margin`).
+
+**Charges and FX.** `charge_types` is configurable per organization. `job_charges` records buy and sell amounts, tax, party, and optional container/voyage links. A charge in the organization's base currency locks at rate `1`; other currencies remain without a base amount until `lock_charge_exchange_rate` finds a rate in `exchange_rates`. Changes are recorded in `job_charge_revisions`. The `job_profit` view reports current confirmed charges and separates rows with missing FX.
+
+**Shipment events.** `shipment_events` is append-only. A correction is a new event pointing to `corrects_event_id`; `current_events` hides the corrected predecessor without deleting history. Existing `job_milestones` are retained for compatibility and were migrated into events.
+
+**Reminders.** `reminder_rules` stores tenant-configurable rule parameters. `evaluate_reminders` creates at most one open reminder per organization, job, and rule condition, and marks a previously active reminder done when the condition is no longer true. `job_attention` exposes open-reminder counts and highest severity for dashboards.
 
 **Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Only one non-void invoice per job. Invoices are never deleted; to correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
 
