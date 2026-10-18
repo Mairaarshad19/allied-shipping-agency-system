@@ -33,7 +33,15 @@ psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_
 psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_test -f db/tests/schema_checks.sql
 ```
 
-Backend and frontend setup instructions are added in the phases that create them.
+## Run the backend locally
+
+The API is available at `http://localhost:8001` (host binding: `127.0.0.1:8001`).
+Set `CORS_ORIGINS` in `.env` to the frontend's origin, not the API URL; for the
+local frontend this defaults to `http://localhost:5173`.
+
+```bash
+docker compose up -d --build backend
+```
 
 ## Repository layout
 

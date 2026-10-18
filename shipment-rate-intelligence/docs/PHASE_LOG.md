@@ -1,5 +1,12 @@
 # Phase Log
 
+## Phase 2A implementation notes
+
+- Step 5 migration runner must baseline the existing main `shipment` database, which
+  has already been migrated through `0007` by hand. Before recording `0001`-`0007`
+  as applied in `schema_migrations`, verify the existing schema (including `containers`
+  and `audit_log`) matches the expected migrated state. Never re-run an applied file.
+
 ## Phase 1R COMPLETE
 
 | Migration | Scope |

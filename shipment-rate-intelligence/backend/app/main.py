@@ -12,6 +12,23 @@ class JobListResponse(BaseModel):
     jobs: list[dict[str, object]]
 
 
+def fetch_jobs(
+    db: Database,
+    org_id: str | None = None,
+    user_id: str | None = None,
+) -> list[dict[str, object]]:
+    with db.transaction(org_id=org_id, user_id=user_id) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, job_number, client_id, operational_status, financial_status
+            FROM jobs
+            ORDER BY created_at DESC, id DESC
+            LIMIT 100
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     app_settings = settings or load_settings()
     app_database = database or Database(app_settings)
@@ -44,16 +61,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/jobs", response_model=JobListResponse)
     def list_jobs(db: Database = Depends(get_database)) -> JobListResponse:
-        with db.transaction() as connection:
-            rows = connection.execute(
-                """
-                SELECT id, job_number, client_id, operational_status, financial_status
-                FROM jobs
-                ORDER BY created_at DESC, id DESC
-                LIMIT 100
-                """
-            ).fetchall()
-        return JobListResponse(jobs=[dict(row) for row in rows])
+        return JobListResponse(jobs=fetch_jobs(db))
 
     return app
 

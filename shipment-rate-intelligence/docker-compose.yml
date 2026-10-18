@@ -24,8 +24,8 @@ services:
       DATABASE_MIGRATION_URL: postgresql://migrator:change_me@db:5432/shipment
       JWT_SECRET: development-only-change-this-secret
       COOKIE_SECURE: "false"
-      CORS_ORIGINS: http://localhost:5173
-    ports: ["127.0.0.1:8000:8000"]
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports: ["127.0.0.1:8001:8000"]
     volumes:
       - ./backend:/app/backend
     working_dir: /app
