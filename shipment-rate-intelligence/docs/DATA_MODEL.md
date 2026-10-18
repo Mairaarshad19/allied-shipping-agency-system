@@ -1,6 +1,6 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0005_documents.sql`. Checked by the SQL files in `db/tests/`.
+Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0006_finance.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
@@ -28,8 +28,12 @@ erDiagram
   document_types ||--o{ documents : defines
   documents ||--o{ document_versions : revises
   document_versions ||--o{ document_forwards : forwards
-  jobs ||--o{ invoices : "one live at a time"
+  jobs ||--o{ invoices : "many revisions"
   invoices ||--o{ invoice_lines : has
+  jobs ||--o{ supplier_bills : incurs
+  supplier_bills ||--o{ supplier_bill_lines : has
+  invoices ||--o{ payments_received : receives
+  supplier_bills ||--o{ payments_made : pays
   users ||--o{ chat_sessions : opens
   jobs ||--o{ chat_sessions : "about"
   chat_sessions ||--o{ chat_messages : has
@@ -58,6 +62,8 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 **Reminders.** `reminder_rules` stores tenant-configurable rule parameters. `evaluate_reminders` creates at most one open reminder per organization, job, and rule condition, and marks a previously active reminder done when the condition is no longer true. `job_attention` exposes open-reminder counts and highest severity for dashboards.
 
 **Documents.** `document_types` is configurable per organization and marks required documents independently for import and export. `documents` identifies one document type for a job. `document_versions` stores file metadata only; every revision is a new immutable file record with an automatically assigned version number. A final version supersedes earlier versions, and `document_forwards` records each recipient and channel without allowing updates or deletes. `job_missing_documents` reports required types with no usable version or with a final version that has never been forwarded.
+
+**Finance.** A job can have many invoices. Invoice numbers use the organization's `job_prefix`, `invoice_prefix`, timezone, and counter. Issued invoice amounts and snapshots are immutable; corrections require voiding and issuing a new revision. Supplier bills and partial payments are append-only where money movement is concerned. Payment FX is locked at recording time; missing rates leave `amount_base` null rather than guessing. Balance views report receivables and payables, and `sync_job_financial_status` explicitly updates the job's financial status.
 
 **Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Only one non-void invoice per job. Invoices are never deleted; to correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
 

@@ -1,5 +1,23 @@
 # Phase Log
 
+## Phase 1R, Step 5: finance and outstanding balances
+
+### Changed
+
+- Added `0006_finance.sql` and removed the obsolete one-live-invoice-per-job index.
+- Added organization-prefixed invoice numbering (`ASA-INV-YYYY-NNNN`), client links, invoice revisions, and legacy invoice backfill.
+- Added supplier bills and bill lines with supplier uniqueness and amount calculation.
+- Added append-only received and made payments, locked exchange rates, base-currency amounts, and overpayment protection.
+- Added `invoice_balance`, `bill_balance`, `job_outstanding`, and `client_outstanding` views.
+- Added explicit financial-status synchronization and finance reminder rules for overdue invoices, overdue bills, stale partial payments, and old drafts.
+- Updated the legacy schema check to verify multiple live invoices per job, matching the new finance design.
+
+### Tests
+
+- Full migrations, main checks, legacy upgrade, and concurrency checks ran on fresh scratch databases.
+- Raw verification confirmed 40%/60% PKR payments settle an invoice exactly, USD payment FX locks at 280 for 11,200 PKR, and a legacy invoice survives upgrade unchanged.
+- Real result: **62 pass notices, 0 failures/errors**.
+
 ## Phase 1R, Step 4: documents and forwarding
 
 ### Changed

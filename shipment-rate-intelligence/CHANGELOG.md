@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 1R, Step 5
+
+- Added migration `db/migrations/0006_finance.sql` for multiple invoices per job, supplier bills, partial payments, locked payment FX, and outstanding-balance views.
+- Preserved legacy invoices during upgrade, while issued invoices remain immutable and corrections use voiding/new revisions.
+- Added explicit `sync_job_financial_status`, overdue finance reminders, and tenant-isolated finance tables.
+- Updated legacy schema checks for the intended multi-invoice behavior.
+- Real test result: 62 pass notices and 0 failures/errors from `scripts/test-db.ps1`.
+
 ## Phase 1R, Step 4
 
 - Added migration `db/migrations/0005_documents.sql` for configurable document types, job documents, immutable file metadata versions, and append-only forwarding records.

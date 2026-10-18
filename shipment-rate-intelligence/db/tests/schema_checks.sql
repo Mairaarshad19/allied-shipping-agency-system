@@ -103,9 +103,16 @@ VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-3333-0000-0000-0000000
 
 SELECT pg_temp.expect_fail('issued invoice amounts cannot change', $$UPDATE invoices SET total = 1, subtotal = 1$$);
 SELECT pg_temp.expect_fail('invoice cannot be deleted', $$DELETE FROM invoices$$);
-SELECT pg_temp.expect_fail('second live invoice for same job rejected',
-  $$INSERT INTO invoices (org_id, job_id, invoice_number, currency, base_currency, fx_rate, fx_source, fx_locked_at, subtotal, total, snapshot)
-    VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-3333-0000-0000-000000000001', 'INV-000002', 'USD', 'PKR', 281.0, 'api', now(), 1500, 1500, '{}')$$);
+INSERT INTO invoices (org_id, job_id, invoice_number, currency, base_currency, fx_rate, fx_source, fx_locked_at, subtotal, total, snapshot)
+  VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-3333-0000-0000-000000000001', 'INV-000002', 'USD', 'PKR', 281.0, 'api', now(), 1500, 1500, '{}');
+DO $$ BEGIN
+  IF (SELECT count(*) FROM invoices
+      WHERE org_id = 'aaaaaaaa-0000-0000-0000-000000000001'
+        AND job_id = 'aaaaaaaa-3333-0000-0000-000000000001') IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'FAILED: multiple invoices per job were not preserved';
+  END IF;
+  RAISE NOTICE 'ok   multiple live invoices per job are supported';
+END $$;
 
 UPDATE invoices SET pdf_status = 'ready', pdf_storage_key = 'a/INV-000001.pdf';   -- allowed: pdf fields only
 UPDATE invoices SET status = 'void', voided_at = now(), void_reason = 'test';     -- allowed: voiding
