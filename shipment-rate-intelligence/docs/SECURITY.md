@@ -4,6 +4,8 @@
 |---|---|
 | Passwords | argon2id, per-user salt, minimum length 12 for first-user setup, never logged; unknown-email login verifies a dummy argon2id hash |
 | Sessions | Signed expiring session cookie; HttpOnly, SameSite=Lax, Secure configurable; secret is environment-provided and at least 32 bytes |
+| Local session revocation | Logout revocations are held in memory until token expiry and are lost on backend restart; use shared persistent storage before multi-worker deployment |
+| Login abuse | In-memory limit of 5 failures per normalized email and 20 per client IP per 15-minute window; counters are process-local |
 | Brute force | Login rate limiting and account lockout are planned; not yet implemented |
 | Authorization | All routes except `/health` and `/auth/login` require a valid session cookie; role checks are added per protected operation |
 | Tenant isolation | Postgres RLS on every tenant table + composite foreign keys; app connects as a non-owner role; `org_id` comes from the token, never from the request body |

@@ -162,6 +162,104 @@ def test_session_secret_rejects_empty_placeholder_and_short_values() -> None:
             )
 
 
+def test_login_rate_limit_blocks_sixth_attempt_and_does_not_disclose_email() -> None:
+    password = "a-long-test-password"
+    user = {
+        "id": uuid4(),
+        "org_id": uuid4(),
+        "email": "known@example.test",
+        "password_hash": PasswordHasher(type=Type.ID).hash(password),
+        "role": "owner",
+        "is_active": True,
+        "locked_until": None,
+    }
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql://unused",
+        session_secret=TEST_SECRET,
+        cookie_secure=False,
+        cors_origins=(),
+    )
+    known_database = FakeDatabase(user)
+    unknown_database = FakeDatabase()
+    with TestClient(create_app(settings, known_database)) as known_client:
+        for _ in range(5):
+            failed = known_client.post(
+                "/auth/login",
+                json={"email": user["email"], "password": "wrong-password"},
+            )
+            assert failed.status_code == 401
+        known_limited = known_client.post(
+            "/auth/login",
+            json={"email": user["email"], "password": password},
+        )
+    with TestClient(create_app(settings, unknown_database)) as unknown_client:
+        for _ in range(5):
+            failed = unknown_client.post(
+                "/auth/login",
+                json={"email": "missing@example.test", "password": "wrong-password"},
+            )
+            assert failed.status_code == 401
+        unknown_limited = unknown_client.post(
+            "/auth/login",
+            json={"email": "missing@example.test", "password": password},
+        )
+    assert known_limited.status_code == unknown_limited.status_code == 429
+    assert known_limited.json() == unknown_limited.json()
+    assert known_limited.headers["retry-after"] == unknown_limited.headers["retry-after"]
+
+
+def test_success_resets_email_counter_and_logout_revokes_replayed_cookie() -> None:
+    password = "a-long-test-password"
+    user = {
+        "id": uuid4(),
+        "org_id": uuid4(),
+        "email": "owner@example.test",
+        "password_hash": PasswordHasher(type=Type.ID).hash(password),
+        "role": "owner",
+        "is_active": True,
+        "locked_until": None,
+    }
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql://unused",
+        session_secret=TEST_SECRET,
+        cookie_secure=False,
+        cors_origins=(),
+    )
+    with TestClient(create_app(settings, FakeDatabase(user))) as client:
+        for _ in range(4):
+            assert client.post(
+                "/auth/login",
+                json={"email": user["email"], "password": "wrong-password"},
+            ).status_code == 401
+        assert client.post(
+            "/auth/login",
+            json={"email": user["email"], "password": password},
+        ).status_code == 200
+        for _ in range(5):
+            fifth_failure = client.post(
+                "/auth/login",
+                json={"email": user["email"], "password": "wrong-password"},
+            )
+        assert fifth_failure.status_code == 401
+        assert client.post(
+            "/auth/login",
+            json={"email": user["email"], "password": "wrong-password"},
+        ).status_code == 429
+
+    with TestClient(create_app(settings, FakeDatabase(user))) as logout_client:
+        assert logout_client.post(
+            "/auth/login",
+            json={"email": user["email"], "password": password},
+        ).status_code == 200
+        replayed_cookie = logout_client.cookies.get("asa_session")
+        assert replayed_cookie
+        assert logout_client.post("/auth/logout").status_code == 200
+        logout_client.cookies.set("asa_session", replayed_cookie)
+        assert logout_client.get("/jobs").status_code == 401
+
+
 def test_jobs_are_isolated_by_rls_using_real_fixture_data() -> None:
     migration_url = os.getenv("DATABASE_MIGRATION_URL")
     app_url = os.getenv("DATABASE_URL")

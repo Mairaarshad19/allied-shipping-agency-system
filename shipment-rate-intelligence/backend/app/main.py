@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from .config import Settings, load_settings
 from .db import Database
-from .sessions import SessionClaims, issue_session, read_session
+from .sessions import LoginRateLimiter, SessionClaims, SessionRevocations, issue_session, read_session
 
 SESSION_COOKIE_NAME = "asa_session"
 LOGIN_FAILURE = "Invalid email or password"
@@ -78,6 +78,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         redoc_url=None,
         openapi_url=None,
     )
+    app.state.login_limiter = LoginRateLimiter()
+    app.state.session_revocations = SessionRevocations()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
@@ -91,7 +93,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
             return await call_next(request)
         claims = read_session(request.cookies.get(SESSION_COOKIE_NAME), app_settings.session_secret)
-        if claims is None:
+        if claims is None or request.app.state.session_revocations.contains(claims.jti):
             return JSONResponse(status_code=401, content={"detail": AUTH_REQUIRED})
         request.state.session = claims
         return await call_next(request)
@@ -110,10 +112,20 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return {"status": "ok"}
 
     @app.post("/auth/login")
-    def login(body: LoginRequest, db: Database = Depends(get_database)):
+    def login(request: Request, body: LoginRequest, db: Database = Depends(get_database)):
         email = body.email.strip().lower()
         if not email or len(email) > 320 or not body.password or len(body.password) > 1024:
             return JSONResponse(status_code=401, content={"detail": LOGIN_FAILURE})
+
+        limiter: LoginRateLimiter = app.state.login_limiter
+        client_ip = request.client.host if request.client else "unknown"
+        retry_after = limiter.retry_after(email, client_ip)
+        if retry_after is not None:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many login attempts. Try again later."},
+                headers={"Retry-After": str(retry_after)},
+            )
 
         user = db.find_user_for_auth(email)
         password_hash = user["password_hash"] if user is not None else DUMMY_PASSWORD_HASH
@@ -122,8 +134,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         locked_until = user["locked_until"] if user is not None else None
         is_locked = locked_until is not None and locked_until > datetime.now(timezone.utc)
         if user is None or not password_matches or not is_active or is_locked:
+            limiter.record_failure(email, client_ip)
             return JSONResponse(status_code=401, content={"detail": LOGIN_FAILURE})
 
+        limiter.record_success(email)
         user_id = UUID(str(user["id"]))
         org_id = UUID(str(user["org_id"]))
         db.record_successful_login(org_id, user_id)
@@ -147,7 +161,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return response
 
     @app.post("/auth/logout")
-    def logout():
+    def logout(request: Request):
+        claims: SessionClaims = request.state.session
+        app.state.session_revocations.revoke(claims.jti, claims.expires_at)
         response = JSONResponse(content={"status": "ok"})
         response.delete_cookie(
             key=SESSION_COOKIE_NAME,
