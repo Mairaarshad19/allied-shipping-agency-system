@@ -1,6 +1,6 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0004_events_workflow.sql`. Checked by the SQL files in `db/tests/`.
+Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0005_documents.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
@@ -24,6 +24,10 @@ erDiagram
   jobs ||--o{ shipment_events : records
   event_types ||--o{ shipment_events : defines
   jobs ||--o{ reminders : "needs attention"
+  jobs ||--o{ documents : requires
+  document_types ||--o{ documents : defines
+  documents ||--o{ document_versions : revises
+  document_versions ||--o{ document_forwards : forwards
   jobs ||--o{ invoices : "one live at a time"
   invoices ||--o{ invoice_lines : has
   users ||--o{ chat_sessions : opens
@@ -52,6 +56,8 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 **Shipment events.** `shipment_events` is append-only. A correction is a new event pointing to `corrects_event_id`; `current_events` hides the corrected predecessor without deleting history. Existing `job_milestones` are retained for compatibility and were migrated into events.
 
 **Reminders.** `reminder_rules` stores tenant-configurable rule parameters. `evaluate_reminders` creates at most one open reminder per organization, job, and rule condition, and marks a previously active reminder done when the condition is no longer true. `job_attention` exposes open-reminder counts and highest severity for dashboards.
+
+**Documents.** `document_types` is configurable per organization and marks required documents independently for import and export. `documents` identifies one document type for a job. `document_versions` stores file metadata only; every revision is a new immutable file record with an automatically assigned version number. A final version supersedes earlier versions, and `document_forwards` records each recipient and channel without allowing updates or deletes. `job_missing_documents` reports required types with no usable version or with a final version that has never been forwarded.
 
 **Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Only one non-void invoice per job. Invoices are never deleted; to correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 1R, Step 4
+
+- Added migration `db/migrations/0005_documents.sql` for configurable document types, job documents, immutable file metadata versions, and append-only forwarding records.
+- Added `job_missing_documents` for direction-specific required documents, including draft-only and unforwarded-final cases.
+- Extended reminder seeding and evaluation with `document_missing`, `draft_not_approved`, and `final_not_forwarded`.
+- Real test result: 55 pass notices and 0 failures/errors from `scripts/test-db.ps1`.
+
 ## Phase 1R, Steps 2-3
 
 - Added migration `db/migrations/0003_charges_rates.sql` for organization charge types, buy/sell job charges, locked FX rates, append-only charge revisions, and the `job_profit` view.

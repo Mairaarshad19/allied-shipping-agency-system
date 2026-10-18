@@ -1,5 +1,22 @@
 # Phase Log
 
+## Phase 1R, Step 4: documents and forwarding
+
+### Changed
+
+- Added `0005_documents.sql` with per-organization document types and import/export required flags.
+- Added one document row per job and append-only metadata-only `document_versions`; each revision receives the next version number.
+- Finalizing a version supersedes earlier versions, with one final version per document. File bytes remain outside PostgreSQL.
+- Added append-only `document_forwards` and the `job_missing_documents` view.
+- Added document reminder rules for missing documents, stale drafts, and final documents that have not been forwarded.
+- Added seeded-document and seeded-reminder functions with public execution revoked, forced RLS, restricted deletes, timestamps, indexes, and least-privilege grants.
+
+### Tests
+
+- The full migration and legacy-upgrade suite ran on fresh scratch databases.
+- Real result: **55 pass notices, 0 failures/errors**.
+- Both scratch databases were dropped by the runner.
+
 ## Phase 1R, Steps 2-3: charges, rates, events, and reminders
 
 ### Changed
