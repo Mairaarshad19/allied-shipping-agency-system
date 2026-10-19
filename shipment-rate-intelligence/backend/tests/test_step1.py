@@ -74,6 +74,22 @@ def test_health_is_public_and_business_routes_require_a_session() -> None:
         assert client.get("/anything-else").status_code == 401
 
 
+def test_development_api_docs_are_available_but_business_routes_stay_protected() -> None:
+    settings = Settings(
+        app_env="development",
+        database_url="postgresql://unused",
+        session_secret=TEST_SECRET,
+        cookie_secure=False,
+        cors_origins=("http://localhost:5173",),
+    )
+    with TestClient(create_app(settings, FakeDatabase())) as client:
+        docs = client.get("/docs")
+        assert docs.status_code == 200
+        assert "SwaggerUIBundle" in docs.text
+        assert client.get("/openapi.json").status_code == 200
+        assert client.get("/jobs").status_code == 401
+
+
 def test_login_failures_are_indistinguishable_and_verify_hashes() -> None:
     user_id = uuid4()
     org_id = uuid4()

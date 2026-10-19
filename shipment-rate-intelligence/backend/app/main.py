@@ -70,6 +70,7 @@ def fetch_jobs(
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     app_settings = settings or load_settings()
     app_database = database or Database(app_settings)
+    development_docs = app_settings.app_env.lower() == "development"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -101,9 +102,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app = FastAPI(
         title="Allied Shipping Agency API",
         lifespan=lifespan,
-        docs_url=None,
+        docs_url="/docs" if development_docs else None,
         redoc_url=None,
-        openapi_url=None,
+        openapi_url="/openapi.json" if development_docs else None,
     )
     app.state.login_limiter = LoginRateLimiter()
     app.state.session_revocations = SessionRevocations()
@@ -118,7 +119,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.middleware("http")
     async def require_session(request: Request, call_next):
-        if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
+        development_doc_paths = {"/docs", "/openapi.json", "/docs/oauth2-redirect"}
+        if (
+            request.method == "OPTIONS"
+            or request.url.path in PUBLIC_PATHS
+            or (development_docs and request.url.path in development_doc_paths)
+        ):
             return await call_next(request)
         claims = read_session(request.cookies.get(SESSION_COOKIE_NAME), app_settings.session_secret)
         if claims is None or request.app.state.session_revocations.contains(claims.jti):

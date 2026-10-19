@@ -11,7 +11,7 @@
 
 - Main `shipment` database inspection: `containers`, `audit_log`, and `chat_proposals` exist; `schema_migrations` was absent. Runner verified the 0008 grants were already present, then recorded 0001-0008 without reapplying them.
 - Migration runner scratch-copy check: first run baselined 0001-0007 and applied 0008; second run applied 0 migrations.
-- Backend suite: **10 passed, 0 failed** in both Git Bash and PowerShell runners.
+- Backend suite: **11 passed, 0 failed** in both Git Bash and PowerShell runners.
 - DB suite: **72 pass notices, 0 failures/errors**.
 
 ## Phase 1R COMPLETE

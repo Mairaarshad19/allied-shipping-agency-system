@@ -6,7 +6,8 @@
 - Added `scripts/migrate.sh` with schema-verified baselining, migration checksums, fail-fast application, and no-op reruns.
 - Added migration `0008_chat_proposal_permissions.sql` to narrowly grant proposal state updates and reminder evaluator helper permissions.
 - Updated local setup, backup safety, endpoint inventory, and Phase 2A handoff documentation.
-- Validation: backend pytest **10 passed, 0 failed**; DB suite **72 pass notices, 0 failures/errors**.
+- Enabled development-only `/docs` and `/openapi.json`; authenticated business routes remain protected.
+- Validation: backend pytest **11 passed, 0 failed** in both runners; DB suite **72 pass notices, 0 failures/errors**.
 - Migration runner scratch-copy check: first run baselined 0001-0007 and applied 0008; second run applied 0 migrations. Main `shipment` already had the 0008 grants and was baselined without reapplying migrations.
 
 ## Phase 2A, Step 4b

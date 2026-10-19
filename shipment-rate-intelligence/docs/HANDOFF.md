@@ -2,7 +2,7 @@
 
 ## Current state
 
-Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented. The FastAPI service uses PostgreSQL `app_user`, tenant transaction settings, RLS, authenticated routes, idempotent create writes, and decimal-string money serialization. Docker binds the API to `127.0.0.1:8001`.
+Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented. The FastAPI service uses PostgreSQL `app_user`, tenant transaction settings, RLS, authenticated business routes, idempotent create writes, and decimal-string money serialization. Development-only OpenAPI docs are available at `/docs`; Docker binds the API to `127.0.0.1:8001`.
 
 ## Step 5 operations
 

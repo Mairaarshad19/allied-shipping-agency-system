@@ -93,7 +93,7 @@ Migration `0008_chat_proposal_permissions.sql` grants `app_user` only the propos
 
 ## Implemented API endpoints
 
-All endpoints other than `GET /health` and `POST /auth/login` require a valid session. API money values are serialized as decimal strings.
+All business endpoints other than `GET /health` and `POST /auth/login` require a valid session. In `APP_ENV=development`, `/docs` and `/openapi.json` are also exposed for local API exploration; they are disabled in other environments. API money values are serialized as decimal strings.
 
 | Method | Path | Purpose |
 |---|---|---|

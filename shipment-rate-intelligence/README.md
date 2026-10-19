@@ -28,7 +28,7 @@ docker compose run --rm -it backend python scripts/create_first_users.py
 # Start the API on the host binding 127.0.0.1:8001.
 docker compose up -d --build backend
 
-# Open interactive API documentation.
+# Open interactive API documentation (development only; business routes still require login).
 explorer.exe http://localhost:8001/docs
 ```
 
