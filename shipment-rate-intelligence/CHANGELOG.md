@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 2A, Step 5
+
+- Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.
+- Added `scripts/migrate.sh` with schema-verified baselining, migration checksums, fail-fast application, and no-op reruns.
+- Added migration `0008_chat_proposal_permissions.sql` to narrowly grant proposal state updates and reminder evaluator helper permissions.
+- Updated local setup, backup safety, endpoint inventory, and Phase 2A handoff documentation.
+- Validation: backend pytest **10 passed, 0 failed**; DB suite **72 pass notices, 0 failures/errors**.
+- Migration runner scratch-copy check: first run baselined 0001-0007 and applied 0008; second run applied 0 migrations. Main `shipment` already had the 0008 grants and was baselined without reapplying migrations.
+
+## Phase 2A, Step 4b
+
+- Added tenant-scoped metadata-only document versioning and forwarding, invoice and supplier-bill workflows, payment/balance handling, reminders, and chat-proposal endpoints.
+- Added reminder evaluation background task (disabled by default), payment conflict handling, and idempotent proposal confirmation.
+
 ## Phase 2A, Step 4a
 
 - Added audited, tenant-scoped job, reference, container, voyage, event/correction, charge, and manual exchange-rate write endpoints.

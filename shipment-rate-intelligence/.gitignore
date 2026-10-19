@@ -12,3 +12,4 @@ storage/
 .DS_Store
 test-db-output.txt
 test-output.txt
+backup-*.sql

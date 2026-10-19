@@ -1,71 +1,59 @@
 # Shipment Lifecycle and Rate Intelligence System
 
-One place for a freight forwarder's rates, shipment milestones, invoices and margin analytics, keyed by job number. Multi-tenant from the start so it can be sold to more than one forwarder.
+FastAPI + PostgreSQL 16 shipment operations and finance API. The API is available on `127.0.0.1:8001`; Docker exposes the database and Redis only on localhost.
 
-Status: Phase 1 of 8 (design and foundation) complete. See `docs/HANDOFF.md` for the current state and `docs/ROADMAP.md` for the plan.
+## Start from Git Bash
 
-## What it does
-
-- Job and rate management with full rate history (rates are never overwritten)
-- Chatbot that asks only for the milestones still missing on a job
-- Invoice PDFs generated from stored data, with the exchange rate locked
-- Margin and rate dashboard for the owner
-- Job lookup: job number in, complete lifecycle out
-
-## Stack
-
-FastAPI (Python 3.12), PostgreSQL 16, Redis, React + TypeScript, ReportLab, an LLM provider behind an interface. Reasons are in `docs/DECISIONS.md`.
-
-## Run the database locally
+Run these commands from the project folder:
 
 ```bash
+# Create local configuration from the example, then set a fresh SESSION_SECRET
+# (at least 32 random bytes) in .env. Never commit .env.
 cp .env.example .env
-docker compose up -d
-psql postgresql://migrator:change_me@localhost:5433/shipment -f db/migrations/0001_init.sql
-psql postgresql://migrator:change_me@localhost:5433/shipment -f db/dev-setup.sql
-```
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-Check the schema on a scratch database (not your real one, it inserts test rows):
+# Start PostgreSQL and Redis.
+docker compose up -d db redis
 
-```bash
-createdb -U migrator -h localhost shipment_test
-psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_test -f db/migrations/0001_init.sql
-psql -v ON_ERROR_STOP=1 postgresql://migrator:change_me@localhost:5433/shipment_test -f db/tests/schema_checks.sql
-```
+# Apply migrations. Existing shipment databases are schema-checked and baselined.
+bash scripts/migrate.sh
 
-## Run the backend locally
-
-The API is available at `http://localhost:8001` (host binding: `127.0.0.1:8001`).
-Set `CORS_ORIGINS` in `.env` to the frontend's origin, not the API URL; for the
-local frontend this defaults to `http://localhost:5173`.
-Replace `SESSION_SECRET` in `.env` with a random value of at least 32 bytes, for
-example `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The example
-placeholder is intentionally rejected at startup. `COOKIE_SECURE=false` is for
-localhost only; set it to `true` behind HTTPS.
-
-```bash
-docker compose up -d --build backend
-```
-
-Create the initial organization owner using the environment-provided migrator URL:
-
-```bash
+# Create the first organization and owner. Docker gets the migrator connection
+# from DATABASE_MIGRATION_URL; the script prompts for the password without echo.
 docker compose run --rm -it backend python scripts/create_first_users.py
+# In Git Bash on Windows, use `winpty` before `docker` only if the password
+# prompt says it is not attached to a TTY:
+# winpty docker compose run --rm -it backend python scripts/create_first_users.py
+
+# Start the API on the host binding 127.0.0.1:8001.
+docker compose up -d --build backend
+
+# Open interactive API documentation.
+explorer.exe http://localhost:8001/docs
 ```
 
-The script prompts for the owner password without echoing it. In Git Bash on
-Windows, prefix the command with `winpty` only if Docker reports that input is
-not a TTY.
+`SESSION_SECRET` in `.env.example` is a placeholder and is rejected at startup. `COOKIE_SECURE=false` is for localhost only; use `true` behind HTTPS. Set `CORS_ORIGINS` to the frontend origin, not the API URL.
 
-## Repository layout
+## Tests
 
+Both backend runners create an isolated scratch database, apply all migrations, run pytest, and drop the database afterward. The DB runner checks fresh migrations, legacy upgrade, SQL assertions, and concurrent job numbering.
+
+```bash
+bash scripts/test-backend.sh
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/test-backend.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/test-db.ps1
 ```
-db/            migrations, schema checks, dev setup
-docs/          architecture, data model, API contract, chatbot design, security, decisions, roadmap, handoff
-backend/       FastAPI app (Phase 2 onward)
-frontend/      React app (Phase 7)
+
+## Database backup
+
+Create a local SQL dump when the database is running:
+
+```bash
+docker compose exec -T db pg_dump -U migrator shipment > "backup-$(date +%F).sql"
 ```
 
-## Data handling
+Restore with `docker compose exec -T db psql -U migrator -d shipment < backup-DATE.sql`. Backup files match `backup-*.sql` in `.gitignore`; never commit database dumps.
 
-Real rates, client names and contacts never go in this repository. Use placeholder data in anything committed; real data lives in a private database configured through `.env`.
+## Security and data handling
+
+Every business API call requires an authenticated session and runs tenant-scoped transactions using `app_user` and PostgreSQL RLS. Money is represented as decimal strings in JSON. Real rates, client names, and contacts do not belong in source control; `.env` and SQL backups are ignored.

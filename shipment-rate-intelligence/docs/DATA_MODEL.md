@@ -1,6 +1,6 @@
 # Data model
 
-Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0007_audit_chat.sql`. Checked by the SQL files in `db/tests/`.
+Source of truth: `db/migrations/0001_init.sql` through `db/migrations/0008_chat_proposal_permissions.sql`. Checked by the SQL files in `db/tests/`.
 
 ```mermaid
 erDiagram
@@ -68,7 +68,7 @@ Also: `refresh_tokens`, `org_counters`, `audit_log` (partitioned), `outbox_event
 
 **Audit and chatbot proposals.** Business-table changes write append-only rows to `audit_log`, including before/after JSON, changed fields, actor, timestamp, and `app.change_reason`. `job_history` combines shipment events and audit records. `chat_proposals` is a confirmation boundary: the chatbot never writes business data directly, and only whitelisted, validated proposals can be applied.
 
-**Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Only one non-void invoice per job. Invoices are never deleted; to correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
+**Invoices are frozen.** On issue, the job, parties and rates are copied into `snapshot` (jsonb). A trigger blocks changes to numbers, totals and snapshot. Only PDF fields and voiding can change. Multiple invoices per job are supported; invoices are never deleted. To correct one, void it and issue a new one. Invoice numbers come from `next_counter` inside the same transaction, so a rollback leaves no gap.
 
 **Milestones are data.** `milestone_types` holds the catalogue per tenant (code, order, required or not, chatbot or system, question wording, applicable modes). "Missing fields for a job" is a query: required, active, applicable types with no row in `job_milestones`.
 
@@ -86,6 +86,52 @@ financial_status: not_invoiced -> invoiced -> partly_paid -> paid
 Both fields are configurable text values with checks for the current allowed values. `cancelled` is an operational status and `overdue` is a financial status. The old single `status` value is mapped during the migration and then removed.
 
 **Organization settings.** `org_settings` stores JSON values per organization. Phase 1R keeps `base_currency`, `job_prefix`, and `timezone` in `organizations`, and seeds only `staff_full_access` as `true`. Lookup tables can be considered later if status values need admin-managed labels or workflows.
+
+## Migration 0008: API permissions
+
+Migration `0008_chat_proposal_permissions.sql` grants `app_user` only the proposal state columns needed by the existing invoker-security confirm/reject functions, reminder insertion required by the invoker evaluator, and execute permission on the reminder evaluation helper chain. Row-level security remains in force. The migration runner records this migration only after checking that these grants are present.
+
+## Implemented API endpoints
+
+All endpoints other than `GET /health` and `POST /auth/login` require a valid session. API money values are serialized as decimal strings.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Health check |
+| POST | `/auth/login` | Login and issue session cookie |
+| POST | `/auth/logout` | Revoke session |
+| GET | `/dashboard` | Operational and financial dashboard |
+| GET | `/jobs` | Search and filter jobs |
+| GET | `/jobs/{job_id}` | Full job detail |
+| POST | `/jobs` | Create job |
+| PATCH | `/jobs/{job_id}` | Optimistically update job |
+| POST | `/jobs/{job_id}/references` | Add job reference |
+| POST | `/jobs/{job_id}/containers` | Add container |
+| PATCH | `/containers/{container_id}` | Update container |
+| POST | `/jobs/{job_id}/voyages` | Add voyage |
+| POST | `/jobs/{job_id}/events` | Record shipment event |
+| POST | `/events/{event_id}/correct` | Append event correction |
+| POST | `/jobs/{job_id}/charges` | Add buy/sell charge |
+| PATCH | `/charges/{charge_id}` | Update unissued charge |
+| POST | `/charges/{charge_id}/void` | Void charge |
+| POST | `/charges/{charge_id}/lock-rate` | Lock charge FX rate |
+| POST | `/exchange-rates` | Add manual exchange rate |
+| POST | `/jobs/{job_id}/documents` | Add job document metadata |
+| POST | `/documents/{document_id}/versions` | Add immutable file metadata version |
+| POST | `/documents/{document_id}/forwards` | Record document forwarding |
+| POST | `/jobs/{job_id}/invoices` | Create invoice from confirmed sell charges |
+| POST | `/invoices/{invoice_id}/issue` | Issue draft invoice |
+| POST | `/invoices/{invoice_id}/void` | Void invoice |
+| POST | `/jobs/{job_id}/supplier-bills` | Create supplier bill |
+| POST | `/invoices/{invoice_id}/payments` | Record client payment |
+| POST | `/supplier-bills/{bill_id}/payments` | Record supplier payment |
+| POST | `/reminders/{reminder_id}/snooze` | Snooze reminder |
+| POST | `/reminders/{reminder_id}/done` | Complete reminder |
+| POST | `/reminders/{reminder_id}/dismiss` | Dismiss reminder |
+| POST | `/reminders/evaluate` | Evaluate organization reminders |
+| GET | `/chat/proposals` | List proposals by status |
+| POST | `/chat/proposals/{proposal_id}/confirm` | Confirm proposal |
+| POST | `/chat/proposals/{proposal_id}/reject` | Reject proposal |
 
 ## Analytics layer (built in Phase 6)
 

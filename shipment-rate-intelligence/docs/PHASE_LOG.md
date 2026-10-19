@@ -4,10 +4,15 @@
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.
 - Step 4a adds authenticated writes for jobs, references, containers, voyages, events, charges, and manual exchange rates.
-- Step 5 migration runner must baseline the existing main `shipment` database, which
-  has already been migrated through `0007` by hand. Before recording `0001`-`0007`
-  as applied in `schema_migrations`, verify the existing schema (including `containers`
-  and `audit_log`) matches the expected migrated state. Never re-run an applied file.
+- Step 4b adds documents and versions, forwarding, invoices, supplier bills, payments, reminder actions, and chat proposal routes.
+- Step 5 adds scratch-database backend runners and `scripts/migrate.sh`. The migration runner checks for `containers`, `audit_log`, and `chat_proposals` before baselining 0001-0007; it detects whether 0008's grants already exist before recording or applying 0008.
+
+### Phase 2A, Step 5 validation
+
+- Main `shipment` database inspection: `containers`, `audit_log`, and `chat_proposals` exist; `schema_migrations` was absent. Runner verified the 0008 grants were already present, then recorded 0001-0008 without reapplying them.
+- Migration runner scratch-copy check: first run baselined 0001-0007 and applied 0008; second run applied 0 migrations.
+- Backend suite: **10 passed, 0 failed** in both Git Bash and PowerShell runners.
+- DB suite: **72 pass notices, 0 failures/errors**.
 
 ## Phase 1R COMPLETE
 
@@ -20,6 +25,7 @@
 | `0005_documents.sql` | Document types, immutable versions, forwarding, missing-document view, and reminders |
 | `0006_finance.sql` | Multi-invoice finance, supplier bills, payments, balances, and overdue reminders |
 | `0007_audit_chat.sql` | Full audit coverage, job history, and confirm-before-save chatbot proposals |
+| `0008_chat_proposal_permissions.sql` | Least-privilege proposal state and reminder evaluation helper grants for the API |
 
 ### Final validation
 
