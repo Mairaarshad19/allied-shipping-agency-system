@@ -1,4 +1,7 @@
 import secrets
+import asyncio
+import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -22,6 +25,7 @@ from .read_models import job_detail as read_job_detail
 from .read_models import json_safe, search_jobs
 from .sessions import LoginRateLimiter, SessionClaims, SessionRevocations, issue_session, read_session
 
+logger = logging.getLogger(__name__)
 SESSION_COOKIE_NAME = "asa_session"
 LOGIN_FAILURE = "Invalid email or password"
 AUTH_REQUIRED = "Authentication required"
@@ -71,9 +75,27 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     async def lifespan(app: FastAPI):
         app_database.open()
         app.state.database = app_database
+        reminder_task = None
+        if os.getenv("REMINDER_EVALUATION_ENABLED", "false").lower() == "true":
+            async def evaluate_for_active_orgs():
+                while True:
+                    await asyncio.sleep(900)
+                    for org_id in tuple(app.state.active_orgs):
+                        try:
+                            await asyncio.to_thread(_evaluate_org_reminders, app_database, org_id)
+                        except Exception:
+                            logger.exception("Scheduled reminder evaluation failed")
+
+            reminder_task = asyncio.create_task(evaluate_for_active_orgs())
         try:
             yield
         finally:
+            if reminder_task is not None:
+                reminder_task.cancel()
+                try:
+                    await reminder_task
+                except asyncio.CancelledError:
+                    pass
             app_database.close()
 
     app = FastAPI(
@@ -85,6 +107,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     app.state.login_limiter = LoginRateLimiter()
     app.state.session_revocations = SessionRevocations()
+    app.state.active_orgs = set()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
@@ -101,6 +124,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if claims is None or request.app.state.session_revocations.contains(claims.jti):
             return JSONResponse(status_code=401, content={"detail": AUTH_REQUIRED})
         request.state.session = claims
+        request.app.state.active_orgs.add(claims.org_id)
         return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
@@ -111,6 +135,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.exception_handler(PsycopgError)
     async def hide_database_error(request: Request, exc: PsycopgError):
+        if exc.sqlstate == "P0001" and exc.diag.message_primary == "payment would overpay the balance":
+            return JSONResponse(status_code=409, content={"detail": "Payment exceeds the outstanding balance."})
+        if exc.sqlstate == "P0001" and exc.diag.message_primary == "payment currency must match the receivable or bill":
+            return JSONResponse(status_code=422, content={"detail": "Payment currency must match the invoice or bill."})
         if exc.sqlstate == "23505":
             return JSONResponse(status_code=409, content={"detail": "A record with those details already exists."})
         if exc.sqlstate in {"23503", "23514", "23502"}:
@@ -181,6 +209,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             samesite="lax",
             path="/",
         )
+        app.state.active_orgs.add(org_id)
         return response
 
     @app.post("/auth/logout")
@@ -248,9 +277,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return JSONResponse(content=json_safe(result))
 
     from .write_routes import router as write_router
+    from .workflow_finance_routes import router as workflow_finance_router
 
     app.include_router(write_router)
+    app.include_router(workflow_finance_router)
     return app
+
+
+def _evaluate_org_reminders(database: Database, org_id: UUID) -> None:
+    with database.transaction(org_id=org_id, change_reason="Scheduled reminder evaluation") as connection:
+        connection.execute("SELECT evaluate_reminders(%s, now())", (org_id,))
 
 
 app = create_app()
