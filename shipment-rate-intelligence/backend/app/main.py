@@ -78,16 +78,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         app.state.database = app_database
         reminder_task = None
         if os.getenv("REMINDER_EVALUATION_ENABLED", "false").lower() == "true":
-            async def evaluate_for_active_orgs():
+            async def evaluate_for_all_active_orgs():
                 while True:
                     await asyncio.sleep(900)
-                    for org_id in tuple(app.state.active_orgs):
-                        try:
-                            await asyncio.to_thread(_evaluate_org_reminders, app_database, org_id)
-                        except Exception:
-                            logger.exception("Scheduled reminder evaluation failed")
+                    try:
+                        await asyncio.to_thread(_evaluate_all_active_org_reminders, app_database)
+                    except Exception:
+                        logger.exception("Scheduled reminder evaluation failed")
 
-            reminder_task = asyncio.create_task(evaluate_for_active_orgs())
+            reminder_task = asyncio.create_task(evaluate_for_all_active_orgs())
         try:
             yield
         finally:
@@ -108,7 +107,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     app.state.login_limiter = LoginRateLimiter()
     app.state.session_revocations = SessionRevocations()
-    app.state.active_orgs = set()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
@@ -130,7 +128,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if claims is None or request.app.state.session_revocations.contains(claims.jti):
             return JSONResponse(status_code=401, content={"detail": AUTH_REQUIRED})
         request.state.session = claims
-        request.app.state.active_orgs.add(claims.org_id)
         return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
@@ -145,6 +142,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return JSONResponse(status_code=409, content={"detail": "Payment exceeds the outstanding balance."})
         if exc.sqlstate == "P0001" and exc.diag.message_primary == "payment currency must match the receivable or bill":
             return JSONResponse(status_code=422, content={"detail": "Payment currency must match the invoice or bill."})
+        if exc.sqlstate == "23505" and exc.diag.constraint_name == "parties_name_uq":
+            return JSONResponse(
+                status_code=409,
+                content={"detail": "A party with this name already exists. Choose a different name."},
+                headers={"X-Duplicate-Name": "true"},
+            )
         if exc.sqlstate == "23505":
             return JSONResponse(status_code=409, content={"detail": "A record with those details already exists."})
         if exc.sqlstate in {"23503", "23514", "23502"}:
@@ -167,6 +170,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/auth/me")
+    def current_user(request: Request, db: Database = Depends(get_database)):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            user = connection.execute(
+                """
+                SELECT full_name AS name, role
+                FROM users WHERE org_id = %s AND id = %s AND is_active
+                """,
+                (claims.org_id, claims.user_id),
+            ).fetchone()
+        if user is None:
+            raise HTTPException(status_code=401, detail=AUTH_REQUIRED)
+        return dict(user)
 
     @app.post("/auth/login")
     def login(request: Request, body: LoginRequest, db: Database = Depends(get_database)):
@@ -215,7 +233,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             samesite="lax",
             path="/",
         )
-        app.state.active_orgs.add(org_id)
         return response
 
     @app.post("/auth/logout")
@@ -284,15 +301,17 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     from .write_routes import router as write_router
     from .workflow_finance_routes import router as workflow_finance_router
+    from .parties_routes import router as parties_router
 
     app.include_router(write_router)
     app.include_router(workflow_finance_router)
+    app.include_router(parties_router)
     return app
 
 
-def _evaluate_org_reminders(database: Database, org_id: UUID) -> None:
-    with database.transaction(org_id=org_id, change_reason="Scheduled reminder evaluation") as connection:
-        connection.execute("SELECT evaluate_reminders(%s, now())", (org_id,))
+def _evaluate_all_active_org_reminders(database: Database) -> None:
+    with database.transaction(change_reason="Scheduled reminder evaluation") as connection:
+        connection.execute("SELECT evaluate_all_active_org_reminders(now())")
 
 
 app = create_app()

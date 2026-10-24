@@ -379,6 +379,17 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
         "ORDER BY due_at, id",
         (org_id, job_id),
     )
+    result["next_actions"] = [
+        {
+            "reminder_id": reminder["id"],
+            "code": reminder["rule_code"],
+            "message": reminder["message"],
+            "severity": reminder["severity"],
+            "due_at": reminder["due_at"],
+        }
+        for reminder in result["open_reminders"]
+        if reminder["status"] == "open"
+    ]
     result["history"] = _rows(
         connection,
         """

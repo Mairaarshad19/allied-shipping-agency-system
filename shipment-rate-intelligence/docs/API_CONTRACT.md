@@ -48,6 +48,7 @@ Roles: **S** = staff and owner, **O** = owner only.
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | POST | `/auth/login` | public | `{email, password}` -> `{status: "ok"}` and sets the session cookie; failures always return the same message |
+| GET | `/auth/me` | S | current user's `{name, role}` |
 | POST | `/auth/logout` | S | expires the session cookie |
 
 ### Users and settings
@@ -60,10 +61,15 @@ Roles: **S** = staff and owner, **O** = owner only.
 ### Parties
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| POST | `/parties` | S | name, party_types[], contact fields |
+| POST | `/parties` | S | name, types[], phone, email, notes; duplicate names return a clear 409 warning |
 | GET | `/parties` | S | `?q=` fuzzy name search, `?type=`, pagination |
-| GET, PATCH | `/parties/{id}` | S | |
+| PATCH | `/parties/{id}` | S | update name, types, phone, email, or notes |
 | DELETE | `/parties/{id}` | O | soft delete; blocked if it has open jobs |
+
+### Lookups
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/lookups` | S | charge/document/event types, reminder rules, base currency, job prefix, latest exchange rates |
 
 ### Jobs
 | Method | Path | Role | Notes |

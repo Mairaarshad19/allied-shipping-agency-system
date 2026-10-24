@@ -620,6 +620,8 @@ def create_exchange_rate(
     idempotency_key: str = Header(alias="Idempotency-Key"),
 ):
     db, claims = _context(request)
+    if claims.role != "owner":
+        raise HTTPException(status_code=403, detail="Only owners can add manual exchange rates.")
     with _transaction(db, claims, request, body.reason) as connection:
         replay = _idempotency_start(connection, claims, request, idempotency_key, body)
         if replay is not None:

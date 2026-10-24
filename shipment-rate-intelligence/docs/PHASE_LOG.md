@@ -1,5 +1,13 @@
 # Phase Log
 
+## Phase 2B, Step 0
+
+- Added authenticated `/auth/me`, tenant-scoped party search/create/update, duplicate-name conflicts, and `/lookups`.
+- Added migration `0009_phase2b_frontend_support.sql`; existing migrations `0001`-`0008` and database test files are unchanged.
+- Reminder evaluation now runs across organizations with active users rather than only organizations seen by one API process.
+- Added reminder-derived job `next_actions` and enforced owner-only manual exchange-rate entry.
+- Added integration coverage for party types, lookups, and the complete booking 551 multicurrency/invoice/payment flow.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 2B, Step 0
+
+- Added `/auth/me`, tenant-scoped parties list/create/update, duplicate-name warnings, and `/lookups`.
+- Added migration `0009_phase2b_frontend_support.sql` for party notes/types and all-active-organization reminder evaluation.
+- Job detail now exposes reminder-based `next_actions`; manual exchange-rate entry is restricted to owners.
+- Added API coverage for Phase 2B endpoints and booking 551, multicurrency charges, manual FX lock, profit strings, two invoices, partial payments, overpayment prevention, immutability, and tenant isolation.
+
 ## Phase 2A, Step 5
 
 - Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.
