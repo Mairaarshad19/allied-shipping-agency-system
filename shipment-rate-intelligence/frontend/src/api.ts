@@ -61,6 +61,49 @@ export interface Dashboard {
   pagination: { limit: number; offset: number };
 }
 
+export interface Party {
+  id: string;
+  name: string;
+  types: string[];
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+}
+
+export interface JobSummary {
+  id: string;
+  job_number: string;
+  client_id: string;
+  client_name: string | null;
+  base_currency: string;
+  origin: string | null;
+  destination: string | null;
+  pol: string | null;
+  pod: string | null;
+  operational_status: string;
+  financial_status: string;
+  version: number;
+  eta: string | null;
+  profit_base: string | null;
+  profit_incomplete: boolean;
+  charges_missing_rate: boolean;
+  outstanding: { receivable: string; payable: string };
+  attention_flags: {
+    open_reminder_count: number;
+    highest_severity: string | null;
+    latest_event_at: string | null;
+    profit_incomplete: boolean;
+    charges_missing_rate: boolean;
+  };
+}
+
+export interface JobListResponse {
+  items: JobSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -114,6 +157,34 @@ export const api = {
   me: () => request<CurrentUser>("/auth/me"),
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
   dashboard: () => request<Dashboard>("/dashboard"),
+  jobs: (params: { q?: string; status?: string; financial_status?: string; offset: number }) => {
+    const query = new URLSearchParams({ limit: "20", offset: String(params.offset) });
+    if (params.q) query.set("q", params.q);
+    if (params.status) query.set("status", params.status);
+    if (params.financial_status) query.set("financial_status", params.financial_status);
+    return request<JobListResponse>(`/jobs?${query.toString()}`);
+  },
+  parties: (type?: string) => {
+    const query = new URLSearchParams({ limit: "200" });
+    if (type) query.set("type", type);
+    return request<{ items: Party[]; limit: number; offset: number }>(`/parties?${query.toString()}`);
+  },
+  createParty: (party: { name: string; types: string[]; email?: string; phone?: string; notes?: string }) =>
+    request<Party>("/parties", { method: "POST", body: JSON.stringify(party) }),
+  createJob: (job: {
+    client_id: string;
+    mode: "sea" | "air" | "road";
+    direction: "import" | "export";
+    origin: string;
+    destination: string;
+    pol?: string;
+    pod?: string;
+    legacy_booking_id?: string;
+  }) => request<{ id: string; job_number: string }>("/jobs", {
+    method: "POST",
+    headers: { "Idempotency-Key": `job-${crypto.randomUUID()}` },
+    body: JSON.stringify(job),
+  }),
   reminder: (id: string, action: "done" | "dismiss" | "snooze", untilAt?: string) =>
     request<Reminder>(`/reminders/${encodeURIComponent(id)}/${action}`, {
       method: "POST",

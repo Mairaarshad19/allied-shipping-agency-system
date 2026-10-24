@@ -16,6 +16,7 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 - Phase 2B Step 0: `/auth/me`, parties and lookups APIs, migration 0009, all-active-organization reminder evaluation, reminder-derived next actions, owner-only manual FX, and new API integration tests.
 - Phase 2B Step 1: pinned React + TypeScript + Vite frontend, cookie-session login, `/auth/me` restoration, responsive authenticated shell, and same-origin Vite API proxy.
 - Phase 2B Step 2: six-metric dashboard, attention list, reminder actions, overdue invoices and job table; dashboard API totals and display fields.
+- Phase 2B Step 3: searchable/filterable/paginated jobs, exact-money/status display, new-job form, and quick client creation.
 - Phase 1R database migrations and checks, including migration 0008 permission fix.
 - Phase 2A Steps 1-2: backend skeleton, tenant context, authentication, first-user setup, rate limiting, and logout invalidation.
 - Phase 2A Step 3: dashboard, job search, and job detail reads.
@@ -25,7 +26,7 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 ## Remaining
 
-- Phase 2B Steps 3-5: build jobs/search/create, complete job workflows, clients/settings, focused tests, documentation, and commits.
+- Phase 2B Steps 4-5: complete job workflows, clients/settings, focused tests, final docs and commits.
 - Phase 3 chatbot integration and product behavior.
 - Review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.
 
@@ -35,4 +36,4 @@ Use only the latest observed test runner output for reported totals. Never infer
 
 ## Next step
 
-Continue Phase 2B with Step 3: implement job search/list, status filters, pagination, and create-job with client picker.
+Continue Phase 2B with Step 4a: implement the full job page with overview, timeline, containers, voyages, charges, and profit.

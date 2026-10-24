@@ -20,6 +20,13 @@
 - Extended `/dashboard` response with unpaginated metric counts, client names, attention reasons, and job status/route fields.
 - Added exact decimal-string money formatting without binary floating-point conversion.
 
+## Phase 2B, Step 3
+
+- Added searchable jobs with booking/BL/container/client lookup, operational and financial filters, and offset pagination.
+- Added status, ETA, exact-money profit/outstanding display and explicit incomplete-profit warnings.
+- Added new-job form with client picker, quick client creation, direction/mode, route, POL/POD, and optional legacy booking ID.
+- Added base currency to job search responses for correctly labeled money.
+
 ## Phase 2A, Step 5
 
 - Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.

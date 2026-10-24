@@ -8,7 +8,7 @@ import {
   Routes,
   useNavigate,
 } from "react-router-dom";
-import { ApiError, api, type CurrentUser, type Dashboard, type Reminder } from "./api";
+import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
 import { formatMoney } from "./money";
 
 type AuthState = {
@@ -82,7 +82,7 @@ function AppRoutes() {
         <Route element={user ? <WorkspaceLayout /> : <Navigate to="/login" replace />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/jobs" element={<Placeholder title="Jobs" body="Search and manage shipments here." />} />
+          <Route path="/jobs" element={<JobsPage />} />
           <Route path="/jobs/:jobId" element={<Placeholder title="Job details" body="The complete shipment page is coming in Step 4." />} />
           <Route path="/clients" element={<Placeholder title="Clients" body="Your clients and partners will appear here." />} />
           <Route path="/settings" element={<Placeholder title="Settings" body="Workspace settings will appear here." />} />
@@ -225,6 +225,207 @@ function Placeholder({ title, body }: { title: string; body: string }) {
     <section className="page-heading">
       <div><p className="eyebrow">WORKSPACE</p><h1>{title}</h1><p className="intro-copy">{body}</p></div>
     </section>
+  );
+}
+
+function JobsPage() {
+  const [jobs, setJobs] = useState<JobListResponse | null>(null);
+  const [clients, setClients] = useState<Party[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [clientError, setClientError] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [financialStatus, setFinancialStatus] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [showNewJob, setShowNewJob] = useState(false);
+  const [addingClient, setAddingClient] = useState(false);
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [newJob, setNewJob] = useState({
+    client_id: "",
+    mode: "sea" as "sea" | "air" | "road",
+    direction: "import" as "import" | "export",
+    origin: "",
+    destination: "",
+    pol: "",
+    pod: "",
+    legacy_booking_id: "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    setError("");
+    api.jobs({ q: search || undefined, status: status || undefined, financial_status: financialStatus || undefined, offset })
+      .then((response) => { if (mounted) setJobs(response); })
+      .catch((reason: unknown) => { if (mounted) setError(reason instanceof Error ? reason.message : "Could not load jobs."); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [search, status, financialStatus, offset, refresh]);
+
+  useEffect(() => {
+    let mounted = true;
+    api.parties("client")
+      .then((response) => { if (mounted) setClients(response.items); })
+      .catch((reason: unknown) => { if (mounted) setClientError(reason instanceof Error ? reason.message : "Could not load clients."); });
+    return () => { mounted = false; };
+  }, []);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setOffset(0);
+    setSearch(searchInput.trim());
+  }
+
+  async function addClient() {
+    setFormError("");
+    if (!clientName.trim()) {
+      setFormError("Enter a client name first.");
+      return;
+    }
+    try {
+      const client = await api.createParty({
+        name: clientName.trim(),
+        types: ["client"],
+        email: clientEmail.trim() || undefined,
+        phone: clientPhone.trim() || undefined,
+      });
+      setClients((items) => [...items, client].sort((left, right) => left.name.localeCompare(right.name)));
+      setNewJob((value) => ({ ...value, client_id: client.id }));
+      setAddingClient(false);
+      setClientName("");
+      setClientEmail("");
+      setClientPhone("");
+    } catch (reason) {
+      setFormError(reason instanceof Error ? reason.message : "Could not add this client.");
+    }
+  }
+
+  async function submitJob(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+    setSaving(true);
+    try {
+      const created = await api.createJob({
+        client_id: newJob.client_id,
+        mode: newJob.mode,
+        direction: newJob.direction,
+        origin: newJob.origin.trim(),
+        destination: newJob.destination.trim(),
+        pol: newJob.pol.trim() || undefined,
+        pod: newJob.pod.trim() || undefined,
+        legacy_booking_id: newJob.legacy_booking_id.trim() || undefined,
+      });
+      setSuccess(`${created.job_number} was created.`);
+      setShowNewJob(false);
+      setNewJob({
+        client_id: "",
+        mode: "sea",
+        direction: "import",
+        origin: "",
+        destination: "",
+        pol: "",
+        pod: "",
+        legacy_booking_id: "",
+      });
+      setOffset(0);
+      setRefresh((value) => value + 1);
+    } catch (reason) {
+      setFormError(reason instanceof Error ? reason.message : "Could not create this job.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="page-title-row">
+        <div><p className="eyebrow">OPERATIONS</p><h1>Jobs</h1><p className="intro-copy">Find shipments, check progress, or start a new job.</p></div>
+        <button className="button button-primary" onClick={() => { setFormError(""); setShowNewJob((value) => !value); }}>
+          {showNewJob ? "Close form" : "＋ New job"}
+        </button>
+      </div>
+      {success && <div className="success-banner" role="status">{success}<button aria-label="Dismiss success message" onClick={() => setSuccess("")}>×</button></div>}
+      {showNewJob && (
+        <section className="panel new-job-panel">
+          <PanelHeading title="Create a job" subtitle="Enter the shipment details. You can add containers and charges later." />
+          <form className="job-form" onSubmit={(event) => void submitJob(event)}>
+            <div className="form-field form-field-wide">
+              <label htmlFor="job-client">Client</label>
+              <div className="client-picker">
+                <select id="job-client" required value={newJob.client_id} onChange={(event) => setNewJob((value) => ({ ...value, client_id: event.target.value }))}>
+                  <option value="">Choose a client</option>
+                  {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                </select>
+                <button className="text-button" type="button" onClick={() => { setAddingClient((value) => !value); setFormError(""); }}>
+                  {addingClient ? "Cancel" : "+ Add client"}
+                </button>
+              </div>
+              {clientError && <span className="field-error">{clientError}</span>}
+              {addingClient && (
+                <div className="quick-client">
+                  <label htmlFor="quick-client-name">New client name</label>
+                  <input id="quick-client-name" required value={clientName} onChange={(event) => setClientName(event.target.value)} />
+                  <div className="quick-client-row">
+                    <div><label htmlFor="quick-client-email">Email (optional)</label><input id="quick-client-email" type="email" value={clientEmail} onChange={(event) => setClientEmail(event.target.value)} /></div>
+                    <div><label htmlFor="quick-client-phone">Phone (optional)</label><input id="quick-client-phone" value={clientPhone} onChange={(event) => setClientPhone(event.target.value)} /></div>
+                  </div>
+                  <button className="button button-secondary" type="button" onClick={() => void addClient()}>Save client</button>
+                </div>
+              )}
+            </div>
+            <div className="form-field"><label htmlFor="job-direction">Direction</label><select id="job-direction" value={newJob.direction} onChange={(event) => setNewJob((value) => ({ ...value, direction: event.target.value as "import" | "export" }))}><option value="import">Import</option><option value="export">Export</option></select></div>
+            <div className="form-field"><label htmlFor="job-mode">Transport mode</label><select id="job-mode" value={newJob.mode} onChange={(event) => setNewJob((value) => ({ ...value, mode: event.target.value as "sea" | "air" | "road" }))}><option value="sea">Sea freight</option><option value="air">Air freight</option><option value="road">Road freight</option></select></div>
+            <div className="form-field"><label htmlFor="job-origin">Origin</label><input id="job-origin" required value={newJob.origin} onChange={(event) => setNewJob((value) => ({ ...value, origin: event.target.value }))} /></div>
+            <div className="form-field"><label htmlFor="job-destination">Destination</label><input id="job-destination" required value={newJob.destination} onChange={(event) => setNewJob((value) => ({ ...value, destination: event.target.value }))} /></div>
+            <div className="form-field"><label htmlFor="job-pol">Port of loading (optional)</label><input id="job-pol" value={newJob.pol} onChange={(event) => setNewJob((value) => ({ ...value, pol: event.target.value }))} /></div>
+            <div className="form-field"><label htmlFor="job-pod">Port of discharge (optional)</label><input id="job-pod" value={newJob.pod} onChange={(event) => setNewJob((value) => ({ ...value, pod: event.target.value }))} /></div>
+            <div className="form-field form-field-wide"><label htmlFor="job-booking">Legacy booking ID (optional)</label><input id="job-booking" value={newJob.legacy_booking_id} onChange={(event) => setNewJob((value) => ({ ...value, legacy_booking_id: event.target.value }))} /></div>
+            {formError && <p className="form-error form-field-wide" role="alert">{formError}</p>}
+            <div className="form-actions form-field-wide"><button className="button button-primary" disabled={saving || addingClient}>{saving ? "Creating job…" : "Create job"}</button></div>
+          </form>
+        </section>
+      )}
+      <section className="panel jobs-panel">
+        <form className="job-filter-form" onSubmit={submitSearch}>
+          <label className="job-search" htmlFor="job-search"><span aria-hidden="true">⌕</span><input id="job-search" placeholder="Job number, booking, BL, container or client" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /><button className="button button-primary" type="submit">Search</button></label>
+          <label className="filter-field" htmlFor="operational-filter">Status<select id="operational-filter" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{["new", "booked", "in_transit", "arrived", "delivered", "closed", "cancelled"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
+          <label className="filter-field" htmlFor="financial-filter">Financial status<select id="financial-filter" value={financialStatus} onChange={(event) => { setFinancialStatus(event.target.value); setOffset(0); }}><option value="">All financial statuses</option>{["not_invoiced", "invoiced", "partly_paid", "paid", "overdue"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
+        </form>
+        {loading && !jobs ? <Loading label="Loading jobs…" /> : error && !jobs ? <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} /> : jobs?.items.length ? (
+          <>
+            <div className="table-wrap jobs-list-wrap"><table>
+              <thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Operational status</th><th>Financial status</th><th>ETA</th><th>Profit</th><th>Outstanding</th></tr></thead>
+              <tbody>{jobs.items.map((job) => (
+                <tr key={job.id}>
+                  <td><Link className="table-job-link" to={`/jobs/${job.id}`}>{job.job_number}</Link></td>
+                  <td>{job.client_name ?? "—"}</td>
+                  <td>{[job.origin, job.destination].filter(Boolean).join(" → ") || "—"}</td>
+                  <td><StatusBadge status={job.operational_status} /></td>
+                  <td><StatusBadge status={job.financial_status} /></td>
+                  <td>{job.eta ? formatDate(job.eta) : "—"}</td>
+                  <td>{job.profit_incomplete || job.charges_missing_rate
+                    ? <span className="profit-warning">Profit incomplete</span>
+                    : formatMoney(job.profit_base, job.base_currency)}</td>
+                  <td className="outstanding-cell">In {formatMoney(job.outstanding.receivable, job.base_currency)}<small>Out {formatMoney(job.outstanding.payable, job.base_currency)}</small></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+            <div className="pagination">
+              <span>{jobs.total ? `${jobs.offset + 1}–${Math.min(jobs.offset + jobs.items.length, jobs.total)} of ${jobs.total} jobs` : "No jobs"}</span>
+              <div><button className="page-button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - jobs.limit))}>Previous</button><button className="page-button" disabled={offset + jobs.items.length >= jobs.total || loading} onClick={() => setOffset(offset + jobs.limit)}>Next</button></div>
+            </div>
+          </>
+        ) : loading ? <Loading label="Refreshing jobs…" /> : <EmptyState title="No jobs found" body={search || status || financialStatus ? "Try another search or clear a filter." : "Create a job to start tracking shipments."} />}
+      </section>
+    </>
   );
 }
 

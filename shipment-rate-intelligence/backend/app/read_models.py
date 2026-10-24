@@ -196,7 +196,7 @@ def search_jobs(
         connection,
         """
         WITH matching AS (
-            SELECT j.id, j.job_number, j.client_id, p.name AS client_name,
+            SELECT j.id, j.job_number, j.client_id, p.name AS client_name, o.base_currency,
                    j.origin, j.destination, j.pol, j.pod,
                    j.operational_status, j.financial_status, j.version,
                    eta.eta,
@@ -206,6 +206,7 @@ def search_jobs(
                    attention.latest_event_at,
                    count(*) OVER () AS total_count
             FROM jobs j
+            JOIN organizations o ON o.id = j.org_id
             LEFT JOIN parties p ON p.org_id = j.org_id AND p.id = j.client_id
             LEFT JOIN job_profit profit ON profit.org_id = j.org_id AND profit.job_id = j.id
             LEFT JOIN job_outstanding outstanding ON outstanding.org_id = j.org_id AND outstanding.job_id = j.id

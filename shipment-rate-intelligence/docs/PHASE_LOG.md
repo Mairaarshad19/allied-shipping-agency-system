@@ -21,6 +21,12 @@
 - Extended the dashboard API to include total counts and presentation fields required by the dashboard.
 - Money formatting keeps values as decimal strings and uses integer-based formatting/rounding.
 
+## Phase 2B, Step 3
+
+- Added job search, operational/financial status filters, page navigation, ETA, statuses, profit, and outstanding.
+- Added job creation with client selection and inline client creation, route/POL/POD, direction/mode, and booking reference.
+- Added organization base currency to job search rows for accurate display of money strings.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.
