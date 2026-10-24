@@ -8,6 +8,12 @@
 - Added reminder-derived job `next_actions` and enforced owner-only manual exchange-rate entry.
 - Added integration coverage for party types, lookups, and the complete booking 551 multicurrency/invoice/payment flow.
 
+## Phase 2B, Step 1
+
+- Added the React + TypeScript + Vite frontend and pinned the dependency tree.
+- Added an `/api` Vite proxy to the host API, session restoration via `/auth/me`, protected routes, login, workspace menu, user name/role, and logout.
+- Added responsive styling and plain-language error/loading states without a UI framework, chart package, or state library.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.

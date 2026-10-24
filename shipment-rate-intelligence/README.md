@@ -41,6 +41,18 @@ explorer.exe http://localhost:8001/docs
 
 `SESSION_SECRET` in `.env.example` is a placeholder and is rejected at startup. `COOKIE_SECURE=false` is for localhost only; use `true` behind HTTPS. Set `CORS_ORIGINS` to the frontend origin, not the API URL.
 
+## Frontend
+
+Node.js 20 or newer is required. With the API running as above, start the React development server from Git Bash:
+
+```bash
+cd shipment-rate-intelligence/frontend
+npm ci
+npm run dev
+```
+
+Vite serves the app at `http://127.0.0.1:5173`. Browser requests use the same-origin `/api` prefix, which Vite proxies to `http://127.0.0.1:8001` so the session cookie is sent automatically. The dependency versions are pinned in `frontend/package-lock.json`.
+
 ## Tests
 
 Both backend runners create an isolated scratch database, apply all migrations, run pytest, and drop the database afterward. The DB runner checks fresh migrations, legacy upgrade, SQL assertions, and concurrent job numbering.

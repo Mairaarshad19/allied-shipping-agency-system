@@ -14,7 +14,7 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 ## Done
 
 - Phase 2B Step 0: `/auth/me`, parties and lookups APIs, migration 0009, all-active-organization reminder evaluation, reminder-derived next actions, owner-only manual FX, and new API integration tests.
-- Phase 2B initial frontend slice: React + TypeScript + Vite app with cookie-session login, authenticated dashboard, searchable shipment list, and shipment overview.
+- Phase 2B Step 1: pinned React + TypeScript + Vite frontend, cookie-session login, `/auth/me` restoration, responsive authenticated shell, and same-origin Vite API proxy.
 - Phase 1R database migrations and checks, including migration 0008 permission fix.
 - Phase 2A Steps 1-2: backend skeleton, tenant context, authentication, first-user setup, rate limiting, and logout invalidation.
 - Phase 2A Step 3: dashboard, job search, and job detail reads.
@@ -24,7 +24,7 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 ## Remaining
 
-- Phase 2B Steps 1-5: replace the initial frontend slice with the pinned, lightweight application and complete required screens, tests, docs, and commits.
+- Phase 2B Steps 2-5: build dashboard, jobs/client/settings screens and job workflows, then test, document, and commit each stage.
 - Phase 3 chatbot integration and product behavior.
 - Review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.
 
@@ -34,4 +34,4 @@ Use only the latest observed test runner output for reported totals. Never infer
 
 ## Next step
 
-Continue Phase 2B with Step 1: create the lightweight authenticated frontend skeleton and login against the new `/auth/me` endpoint.
+Continue Phase 2B with Step 2: implement the dashboard from `/dashboard`, including operational metrics, attention/reminders actions, and job list.

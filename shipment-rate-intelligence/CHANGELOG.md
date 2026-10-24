@@ -7,6 +7,12 @@
 - Job detail now exposes reminder-based `next_actions`; manual exchange-rate entry is restricted to owners.
 - Added API coverage for Phase 2B endpoints and booking 551, multicurrency charges, manual FX lock, profit strings, two invoices, partial payments, overpayment prevention, immutability, and tenant isolation.
 
+## Phase 2B, Step 1
+
+- Added a pinned React, TypeScript, Vite, and React Router frontend with same-origin `/api` proxying.
+- Added accessible sign-in, `/auth/me` session restoration, protected navigation, user name/role display, and logout.
+- Added responsive workspace shell and Dashboard, Jobs, Clients, and Settings navigation placeholders.
+
 ## Phase 2A, Step 5
 
 - Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.
