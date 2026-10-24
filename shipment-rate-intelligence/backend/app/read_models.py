@@ -38,12 +38,27 @@ def dashboard(connection, org_id: UUID, limit: int, offset: int) -> dict[str, An
     attention_jobs = _rows(
         connection,
         """
-        SELECT a.job_id, a.job_number, a.open_reminder_count, a.highest_severity,
+        SELECT a.job_id, a.job_number, p.name AS client_name, a.open_reminder_count, a.highest_severity,
                a.latest_event_at, a.profit_incomplete,
+               coalesce(next_reminder.message,
+                   CASE
+                     WHEN a.profit_incomplete THEN 'Profit is incomplete: a charge needs a rate.'
+                     WHEN coalesce(o.receivable_base, 0) > 0 THEN 'A customer balance is still outstanding.'
+                     ELSE 'A supplier balance is still outstanding.'
+                   END) AS reason,
                coalesce(o.receivable_base, 0) AS receivable,
                coalesce(o.payable_base, 0) AS payable
         FROM job_attention a
+        JOIN jobs j ON j.org_id = a.org_id AND j.id = a.job_id
+        LEFT JOIN parties p ON p.org_id = j.org_id AND p.id = j.client_id
         LEFT JOIN job_outstanding o ON o.org_id = a.org_id AND o.job_id = a.job_id
+        LEFT JOIN LATERAL (
+            SELECT r.message FROM reminders r
+            WHERE r.org_id = a.org_id AND r.job_id = a.job_id AND r.status = 'open'
+            ORDER BY CASE r.severity WHEN 'urgent' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END,
+                     r.due_at, r.id
+            LIMIT 1
+        ) next_reminder ON true
         WHERE a.org_id = %s
           AND (a.open_reminder_count > 0 OR a.profit_incomplete
                OR coalesce(o.receivable_base, 0) > 0 OR coalesce(o.payable_base, 0) > 0)
@@ -52,6 +67,17 @@ def dashboard(connection, org_id: UUID, limit: int, offset: int) -> dict[str, An
         """,
         (org_id, limit, offset),
     )
+    attention_total = connection.execute(
+        """
+        SELECT count(*) AS total
+        FROM job_attention a
+        LEFT JOIN job_outstanding o ON o.org_id = a.org_id AND o.job_id = a.job_id
+        WHERE a.org_id = %s
+          AND (a.open_reminder_count > 0 OR a.profit_incomplete
+               OR coalesce(o.receivable_base, 0) > 0 OR coalesce(o.payable_base, 0) > 0)
+        """,
+        (org_id,),
+    ).fetchone()["total"]
     reminders = _rows(
         connection,
         """
@@ -76,6 +102,14 @@ def dashboard(connection, org_id: UUID, limit: int, offset: int) -> dict[str, An
         """,
         (org_id, limit, offset),
     )
+    missing_documents_total = connection.execute(
+        "SELECT count(*) AS total FROM job_missing_documents WHERE org_id = %s",
+        (org_id,),
+    ).fetchone()["total"]
+    open_reminders_total = connection.execute(
+        "SELECT count(*) AS total FROM reminders WHERE org_id = %s AND status = 'open'",
+        (org_id,),
+    ).fetchone()["total"]
     financial = _rows(
         connection,
         """
@@ -102,13 +136,25 @@ def dashboard(connection, org_id: UUID, limit: int, offset: int) -> dict[str, An
         """,
         (org_id, limit, offset),
     )
+    overdue_invoices_total = connection.execute(
+        """
+        SELECT count(*) AS total
+        FROM invoices i
+        JOIN invoice_balance b ON b.org_id = i.org_id AND b.invoice_id = i.id
+        WHERE i.org_id = %s AND i.status = 'issued' AND i.due_date < current_date AND b.balance > 0
+        """,
+        (org_id,),
+    ).fetchone()["total"]
     profits = _rows(
         connection,
         """
-        SELECT p.job_id, j.job_number, p.buy_total_base, p.sell_total_base, p.profit_base,
+        SELECT p.job_id, j.job_number, party.name AS client_name, j.origin, j.destination,
+               j.operational_status, j.financial_status,
+               p.buy_total_base, p.sell_total_base, p.profit_base,
                p.margin_pct, p.charges_missing_rate, p.profit_incomplete, p.totals_by_currency
         FROM job_profit p
         JOIN jobs j ON j.org_id = p.org_id AND j.id = p.job_id
+        LEFT JOIN parties party ON party.org_id = j.org_id AND party.id = j.client_id
         WHERE p.org_id = %s AND j.deleted_at IS NULL
         ORDER BY j.created_at DESC, j.id DESC
         LIMIT %s OFFSET %s
@@ -118,15 +164,20 @@ def dashboard(connection, org_id: UUID, limit: int, offset: int) -> dict[str, An
     return {
         "active_jobs_by_status": status_counts,
         "jobs_needing_attention": attention_jobs,
+        "jobs_needing_attention_total": attention_total,
         "open_reminders": reminders,
+        "open_reminders_total": open_reminders_total,
         "missing_documents": missing_documents,
+        "missing_documents_total": missing_documents_total,
         "receivable_payable": {
             "currency": financial[0]["base_currency"] if financial else "PKR",
             "receivable": financial[0]["receivable"] if financial else Decimal(0),
             "payable": financial[0]["payable"] if financial else Decimal(0),
         },
         "overdue_invoices": overdue_invoices,
+        "overdue_invoices_total": overdue_invoices_total,
         "job_profit": profits,
+        "active_jobs_total": sum(int(row["job_count"]) for row in status_counts),
         "pagination": {"limit": limit, "offset": offset},
     }
 

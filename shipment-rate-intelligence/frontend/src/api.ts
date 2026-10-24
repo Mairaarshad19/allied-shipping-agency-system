@@ -3,6 +3,64 @@ export interface CurrentUser {
   role: "owner" | "staff";
 }
 
+export interface Reminder {
+  id: string;
+  job_id: string;
+  job_number: string;
+  rule_code: string;
+  message: string;
+  severity: "info" | "warn" | "urgent";
+  due_at: string;
+  status: "open" | "snoozed" | "done" | "dismissed";
+  snoozed_until: string | null;
+}
+
+export interface DashboardJob {
+  job_id: string;
+  job_number: string;
+  client_name: string | null;
+  origin: string | null;
+  destination: string | null;
+  operational_status: string;
+  financial_status: string;
+  profit_base: string | null;
+  margin_pct: string | null;
+  profit_incomplete: boolean;
+  charges_missing_rate: boolean;
+}
+
+export interface Dashboard {
+  active_jobs_by_status: Array<{ operational_status: string; job_count: number }>;
+  active_jobs_total: number;
+  jobs_needing_attention: Array<{
+    job_id: string;
+    job_number: string;
+    client_name: string | null;
+    reason: string;
+    highest_severity: "info" | "warn" | "urgent" | null;
+    open_reminder_count: number;
+  }>;
+  jobs_needing_attention_total: number;
+  open_reminders: Reminder[];
+  open_reminders_total: number;
+  missing_documents: Array<{ job_id: string; job_number: string; code: string; name: string }>;
+  missing_documents_total: number;
+  receivable_payable: { currency: string; receivable: string; payable: string };
+  overdue_invoices: Array<{
+    id: string;
+    job_id: string;
+    job_number: string;
+    client_name: string | null;
+    invoice_number: string;
+    currency: string;
+    balance: string;
+    due_date: string;
+  }>;
+  overdue_invoices_total: number;
+  job_profit: DashboardJob[];
+  pagination: { limit: number; offset: number };
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -55,4 +113,10 @@ export const api = {
     }),
   me: () => request<CurrentUser>("/auth/me"),
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+  dashboard: () => request<Dashboard>("/dashboard"),
+  reminder: (id: string, action: "done" | "dismiss" | "snooze", untilAt?: string) =>
+    request<Reminder>(`/reminders/${encodeURIComponent(id)}/${action}`, {
+      method: "POST",
+      body: JSON.stringify(action === "snooze" ? { until_at: untilAt } : {}),
+    }),
 };

@@ -144,6 +144,10 @@ def test_booking_551_multicurrency_charges_invoices_payments_and_tenant_isolatio
         )
         assert job_response.status_code == 201, job_response.text
         job_id = job_response.json()["id"]
+        dashboard = api.get("/dashboard")
+        assert dashboard.status_code == 200, dashboard.text
+        assert dashboard.json()["active_jobs_total"] >= 1
+        assert any(job["job_id"] == job_id for job in dashboard.json()["job_profit"])
 
         container = api.post(
             f"/jobs/{job_id}/containers",

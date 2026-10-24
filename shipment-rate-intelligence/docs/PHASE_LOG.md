@@ -14,6 +14,13 @@
 - Added an `/api` Vite proxy to the host API, session restoration via `/auth/me`, protected routes, login, workspace menu, user name/role, and logout.
 - Added responsive styling and plain-language error/loading states without a UI framework, chart package, or state library.
 
+## Phase 2B, Step 2
+
+- Built the owner-focused dashboard with active jobs, attention, missing-document, receivable/payable, and overdue-invoice metrics.
+- Added linked attention rows, reminders with Done/Snooze/Dismiss actions, and the job status/profit table.
+- Extended the dashboard API to include total counts and presentation fields required by the dashboard.
+- Money formatting keeps values as decimal strings and uses integer-based formatting/rounding.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.

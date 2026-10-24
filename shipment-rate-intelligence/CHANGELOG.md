@@ -13,6 +13,13 @@
 - Added accessible sign-in, `/auth/me` session restoration, protected navigation, user name/role display, and logout.
 - Added responsive workspace shell and Dashboard, Jobs, Clients, and Settings navigation placeholders.
 
+## Phase 2B, Step 2
+
+- Added six dashboard KPI cards, severity-highlighted attention items, job table with incomplete-profit warnings, and overdue/reminder data views.
+- Added reminder Done, 24-hour Snooze, and Dismiss actions with success/error feedback.
+- Extended `/dashboard` response with unpaginated metric counts, client names, attention reasons, and job status/route fields.
+- Added exact decimal-string money formatting without binary floating-point conversion.
+
 ## Phase 2A, Step 5
 
 - Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.
