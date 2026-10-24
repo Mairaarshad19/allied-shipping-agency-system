@@ -27,6 +27,13 @@
 - Added job creation with client selection and inline client creation, route/POL/POD, direction/mode, and booking reference.
 - Added organization base currency to job search rows for accurate display of money strings.
 
+## Phase 2B, Step 4a
+
+- Replaced the job detail placeholder with a responsive overview and sticky shipment header showing statuses, route, profit/incomplete state, and outstanding balances.
+- Added newest-first event timeline with event creation and correction, containers with optional-later number entry and updates, and voyages with ETD/ETA.
+- Added buy/sell charge tables, exact decimal-string display and inputs, owner-only profit presentation, missing-rate warnings, rate locking, and confirm-before-void.
+- Verified with `npm run build`: TypeScript check and Vite production build passed.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.

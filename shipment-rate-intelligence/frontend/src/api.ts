@@ -104,6 +104,108 @@ export interface JobListResponse {
   offset: number;
 }
 
+export interface JobDetail {
+  id: string;
+  job_number: string;
+  client_id: string;
+  client_name: string | null;
+  carrier_name: string | null;
+  origin: string | null;
+  destination: string | null;
+  pol: string | null;
+  pod: string | null;
+  operational_status: string;
+  financial_status: string;
+  direction: string;
+  mode: string;
+  base_currency: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  references: Array<{ id: string; reference_type: string; reference_value: string; created_at: string }>;
+  containers: Array<{
+    id: string; size_type: string; container_number: string | null; seal_number: string | null;
+    is_planned: boolean; notes: string | null; created_at: string;
+  }>;
+  voyages: Array<{
+    id: string; carrier_id: string | null; vessel_name: string | null; voyage_number: string | null;
+    pol: string | null; pod: string | null; etd: string | null; eta: string | null;
+    atd: string | null; ata: string | null;
+  }>;
+  timeline: Array<{
+    id: string; event_type: string; occurred_at: string; recorded_at: string; source: string;
+    notes: string | null; container_id: string | null; voyage_id: string | null;
+    corrects_event_id: string | null;
+  }>;
+  charges: Array<{
+    id: string; side: "buy" | "sell"; description: string | null; quantity: string;
+    unit_amount: string; amount: string; currency: string; tax_amount: string;
+    exchange_rate_to_base: string | null; amount_base: string | null; status: string;
+    rate_locked_at: string | null; version: number; charge_code: string; charge_name: string;
+    party_name: string | null;
+  }>;
+  profit: {
+    buy_total_base: string; sell_total_base: string; profit_base: string; margin_pct: string | null;
+    buy_estimate_base: string; sell_estimate_base: string; buy_confirmed_base: string;
+    sell_confirmed_base: string; confirmed_profit_base: string; charges_missing_rate: boolean;
+    profit_incomplete: boolean; totals_by_currency: Record<string, unknown>;
+  };
+  outstanding: { receivable_base: string; payable_base: string };
+  documents: Array<{
+    id: string; title: string; document_type_id: string; document_code: string; document_name: string;
+    container_id: string | null; voyage_id: string | null; versions: DocumentVersion[];
+  }>;
+  missing_documents: Array<{ document_type_id: string; code: string; name: string }>;
+  invoices: Array<{
+    id: string; invoice_number: string; status: string; currency: string; base_currency: string;
+    fx_rate: string; subtotal: string; tax_total: string; total: string; issue_date: string | null;
+    due_date: string | null; client_id: string; paid: string; balance: string; revision_no: number;
+    lines: Array<Record<string, unknown>>; payments: Payment[];
+  }>;
+  supplier_bills: Array<{
+    id: string; supplier_id: string; supplier_name: string | null; bill_number: string;
+    currency: string; amount: string; due_date: string | null; status: string; paid: string;
+    balance: string; lines: Array<Record<string, unknown>>; payments: Payment[];
+  }>;
+  open_reminders: Reminder[];
+  next_actions: Array<{ reminder_id: string; code: string; message: string; severity: string; due_at: string }>;
+  history: Array<{ occurred_at: string; source: string; action: string; record_id: string; detail: string | null }>;
+}
+
+export interface DocumentVersion {
+  id: string;
+  version_no: number;
+  filename: string;
+  mime: string;
+  size_bytes: number;
+  sha256: string;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  forwards: Array<{ id: string; to_contact: string | null; channel: string; forwarded_at: string; notes: string | null }>;
+}
+
+export interface Payment {
+  id: string;
+  amount: string;
+  currency: string;
+  amount_base: string;
+  exchange_rate_to_base: string;
+  method: string;
+  reference: string | null;
+  paid_at: string;
+}
+
+export interface Lookups {
+  charge_types: Array<{ code: string; name: string }>;
+  document_types: Array<{ code: string; name: string; required_import: boolean; required_export: boolean }>;
+  event_types: Array<{ code: string; name: string }>;
+  reminder_rules: Array<{ code: string; enabled: boolean; params: Record<string, unknown> }>;
+  base_currency: string;
+  job_number_prefix: string;
+  exchange_rates: Array<{ currency: string; rate: string; source: string; fetched_at: string }>;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -164,6 +266,49 @@ export const api = {
     if (params.financial_status) query.set("financial_status", params.financial_status);
     return request<JobListResponse>(`/jobs?${query.toString()}`);
   },
+  job: (id: string) => request<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
+  lookups: () => request<Lookups>("/lookups"),
+  createContainer: (jobId: string, container: { size_type: string; container_number?: string; seal_number?: string; notes?: string }) =>
+    request(`/jobs/${encodeURIComponent(jobId)}/containers`, {
+      method: "POST",
+      headers: { "Idempotency-Key": `container-${crypto.randomUUID()}` },
+      body: JSON.stringify(container),
+    }),
+  updateContainer: (id: string, patch: { container_number?: string | null; seal_number?: string | null; notes?: string | null }) =>
+    request(`/containers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  createVoyage: (jobId: string, voyage: {
+    vessel_name?: string; voyage_number?: string; pol?: string; pod?: string; etd?: string; eta?: string;
+  }) => request(`/jobs/${encodeURIComponent(jobId)}/voyages`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `voyage-${crypto.randomUUID()}` },
+    body: JSON.stringify(voyage),
+  }),
+  createEvent: (jobId: string, event: { event_type: string; occurred_at: string; notes?: string }) =>
+    request(`/jobs/${encodeURIComponent(jobId)}/events`, {
+      method: "POST",
+      headers: { "Idempotency-Key": `event-${crypto.randomUUID()}` },
+      body: JSON.stringify(event),
+    }),
+  correctEvent: (id: string, event: { event_type: string; occurred_at: string; notes?: string }) =>
+    request(`/events/${encodeURIComponent(id)}/correct`, {
+      method: "POST",
+      headers: { "Idempotency-Key": `event-correction-${crypto.randomUUID()}` },
+      body: JSON.stringify(event),
+    }),
+  createCharge: (jobId: string, charge: {
+    charge_code: string; side: "buy" | "sell"; quantity: string; unit_amount: string; currency: string;
+    description?: string; status: "estimate" | "confirmed";
+  }) => request(`/jobs/${encodeURIComponent(jobId)}/charges`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `charge-${crypto.randomUUID()}` },
+    body: JSON.stringify(charge),
+  }),
+  updateCharge: (id: string, patch: {
+    version: number; quantity?: string; unit_amount?: string; currency?: string;
+    status?: "estimate" | "confirmed"; description?: string;
+  }) => request(`/charges/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  lockChargeRate: (id: string) => request(`/charges/${encodeURIComponent(id)}/lock-rate`, { method: "POST", body: JSON.stringify({}) }),
+  voidCharge: (id: string) => request(`/charges/${encodeURIComponent(id)}/void`, { method: "POST", body: JSON.stringify({}) }),
   parties: (type?: string) => {
     const query = new URLSearchParams({ limit: "200" });
     if (type) query.set("type", type);

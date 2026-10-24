@@ -182,6 +182,83 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .page-button:hover:not(:disabled) { color: #2671c5; border-color: #9bbce1; }
 .page-button:disabled { color: #b8c0cb; cursor: not-allowed; }
 
+.back-link { display: inline-block; margin: 0 0 13px; color: #3376bd; font-size: 11px; }
+.back-link:hover { text-decoration: underline; }
+.job-sticky-header { position: sticky; top: 0; z-index: 5; margin-bottom: 14px; padding: 15px 18px 12px; border: 1px solid #dfe6ef; border-radius: 9px; background: #fff; box-shadow: 0 5px 16px #1b35500b; }
+.job-identity { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.job-identity .eyebrow { margin: 0 0 5px; }
+.job-identity h1 { font-size: 21px; }
+.job-identity p:last-child { margin: 5px 0 0; color: #7b8798; font-size: 10px; text-transform: capitalize; }
+.job-statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+.job-header-finance { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 13px; padding-top: 11px; border-top: 1px solid #eff2f6; }
+.job-header-finance > div, .voyage-row > div { display: grid; gap: 4px; min-width: 0; }
+.job-header-finance span, .voyage-row span { color: #8b96a6; font-size: 9px; }
+.job-header-finance strong, .voyage-row strong { overflow-wrap: anywhere; color: #38465b; font-size: 11px; }
+.job-header-finance em { color: #a87516; font-size: 10px; font-style: normal; }
+.job-page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px; }
+.job-page-grid > .job-section, .charge-section { grid-column: 1 / -1; }
+.job-overview-panel, .profit-card { min-height: 190px; }
+.job-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.info-item { display: grid; gap: 4px; min-width: 0; }
+.info-item span, .reference-list > strong { color: #8b96a6; font-size: 9px; }
+.info-item strong { overflow-wrap: anywhere; color: #435168; font-size: 10px; font-weight: 600; }
+.reference-list { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 15px; padding-top: 12px; border-top: 1px solid #f0f2f5; }
+.reference-list span { color: #67748a; font-size: 9px; text-transform: capitalize; }
+.money-line { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f0f2f5; color: #768296; font-size: 10px; }
+.money-line strong { color: #3b485d; font-size: 11px; font-variant-numeric: tabular-nums; }
+.money-line-strong { border-bottom: 0; }
+.money-line-strong strong { color: #1b3554; font-size: 14px; }
+.margin-label { margin: 5px 0 0; color: #78859a; font-size: 9px; text-align: right; }
+.muted-copy { color: #8793a4; font-size: 10px; line-height: 1.5; }
+.warning-note { margin: 4px 0 10px; padding: 8px 9px; border: 1px solid #f2e1b8; border-radius: 6px; background: #fff9e9; color: #926d23; font-size: 9px; }
+.job-section { min-width: 0; }
+.inline-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid #edf0f4; border-radius: 7px; background: #fbfcfe; }
+.inline-form label { display: grid; align-content: start; gap: 5px; min-width: 0; color: #58667c; font-size: 9px; font-weight: 600; }
+.inline-form input, .inline-form select { width: 100%; min-width: 0; min-height: 35px; padding: 0 9px; border: 1px solid #dfe5ed; border-radius: 5px; background: white; color: #37455b; font-size: 10px; }
+.inline-form input:focus, .inline-form select:focus, .container-edit input:focus { outline: none; border-color: #78a8e2; box-shadow: 0 0 0 3px #2473d514; }
+.wide-field { grid-column: 1 / -1; }
+.event-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-message { margin: 2px 0; color: #45815f; font-size: 9px; }
+.form-message[role="alert"] { color: #a34942; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.event-timeline { list-style: none; margin: 17px 0 0 5px; padding: 0; }
+.event-timeline > li { position: relative; display: flex; gap: 12px; min-height: 64px; padding: 0 0 15px; border-left: 1px solid #dce6f1; }
+.event-timeline > li:last-child { border-left-color: transparent; }
+.event-point { position: relative; left: -5px; width: 9px; height: 9px; flex: 0 0 9px; margin-top: 2px; border: 2px solid #6ca1d8; border-radius: 50%; background: white; }
+.event-content { flex: 1; min-width: 0; margin-left: -8px; padding-bottom: 8px; }
+.event-title { display: flex; justify-content: space-between; gap: 8px; }
+.event-title strong { color: #405069; font-size: 10px; text-transform: capitalize; }
+.event-title time, .event-content > p { color: #8a95a5; font-size: 9px; }
+.event-content > p { margin: 5px 0; line-height: 1.4; }
+.source-tag { margin-left: 5px; color: #9aa4b1; font-size: 8px; text-transform: capitalize; }
+.container-list, .voyage-list { display: grid; gap: 8px; }
+.container-row, .voyage-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 11px; border: 1px solid #edf0f4; border-radius: 6px; }
+.container-row > div:first-child, .voyage-row > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.container-row strong, .voyage-row strong { overflow-wrap: anywhere; color: #435168; font-size: 10px; }
+.container-row span, .container-row > div:first-child span, .voyage-row > div:first-child span { color: #8a95a5; font-size: 9px; }
+.container-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.container-edit label { color: #7a8798; font-size: 9px; }
+.container-edit input { width: 145px; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid #dfe5ed; border-radius: 5px; color: #37455b; font-size: 10px; }
+.container-edit .button { min-height: 32px; }
+.compact-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.voyage-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.voyage-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+.charge-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; padding: 8px 12px; border-radius: 7px; background: #f8fafc; }
+.charge-summary .money-line { padding: 4px 0; border: 0; }
+.charge-summary .money-line-strong strong { font-size: 11px; }
+.charge-summary .warning-note, .charge-summary .muted-copy { grid-column: 1 / -1; }
+.charge-table-block { margin-top: 16px; }
+.charge-table-block h3 { margin: 0 0 8px; color: #4a586d; font-size: 11px; }
+.charge-table-block td small { display: block; margin-top: 4px; color: #929cac; font-size: 8px; }
+.rate-locked { color: #38815b; font-size: 9px; }
+.charge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.small-action { padding: 5px 7px; border: 1px solid #e3e8ef; border-radius: 5px; background: white; color: #52657e; font-size: 8px; white-space: nowrap; }
+.small-action:hover { border-color: #9bbce1; color: #286dbb; }
+.danger-action { color: #ad514a; }
+.action-hint { color: #538166; font-size: 8px; }
+.empty-row { padding: 8px 0; color: #919cab; font-size: 9px; }
+.loading-state { display: flex; align-items: center; gap: 9px; padding: 30px 10px; color: #6f7d91; font-size: 11px; }
+
 @media (max-width: 700px) {
   .sidebar { width: 66px; flex-basis: 66px; padding: 16px 7px; }
   .brand { justify-content: center; padding: 0 0 29px; }
@@ -206,6 +283,13 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
   .job-search { grid-column: 1 / -1; }
   .jobs-list-wrap { padding: 0; }
   .jobs-list-wrap th, .jobs-list-wrap td { padding: 10px 8px; }
+  .job-page-grid { grid-template-columns: minmax(0, 1fr); }
+  .job-page-grid > .job-section, .charge-section { grid-column: auto; }
+  .job-sticky-header { padding: 12px; }
+  .job-header-finance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .container-row { align-items: flex-start; flex-direction: column; }
+  .charge-summary { grid-template-columns: 1fr; }
+  .voyage-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 400px) {
   .login-card { padding: 28px 21px 23px; }
@@ -217,4 +301,11 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
   .quick-client-row { grid-template-columns: 1fr; }
   .job-filter-form { grid-template-columns: 1fr; }
   .job-search { grid-column: auto; }
+  .job-identity { flex-direction: column; }
+  .job-header-finance { gap: 8px; }
+  .job-info-grid, .inline-form, .compact-form, .voyage-form, .event-form { grid-template-columns: 1fr; }
+  .wide-field { grid-column: auto; }
+  .voyage-row { grid-template-columns: 1fr 1fr; }
+  .container-edit { align-items: flex-start; flex-direction: column; }
+  .event-title { flex-direction: column; }
 }

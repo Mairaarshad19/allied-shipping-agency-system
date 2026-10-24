@@ -9,6 +9,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
+import JobPage from "./JobPage";
 import { formatMoney } from "./money";
 
 type AuthState = {
@@ -83,7 +84,7 @@ function AppRoutes() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
-          <Route path="/jobs/:jobId" element={<Placeholder title="Job details" body="The complete shipment page is coming in Step 4." />} />
+          <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
           <Route path="/clients" element={<Placeholder title="Clients" body="Your clients and partners will appear here." />} />
           <Route path="/settings" element={<Placeholder title="Settings" body="Workspace settings will appear here." />} />
         </Route>

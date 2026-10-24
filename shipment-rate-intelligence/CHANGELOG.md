@@ -27,6 +27,13 @@
 - Added new-job form with client picker, quick client creation, direction/mode, route, POL/POD, and optional legacy booking ID.
 - Added base currency to job search responses for correctly labeled money.
 
+## Phase 2B, Step 4a
+
+- Replaced the job detail placeholder with an overview, statuses, route, references, outstanding balances, and owner-only profit presentation.
+- Added a newest-first shipment timeline with event creation and correction, container creation/number updates, and voyage/ETA entry.
+- Added buy/sell charge tables, exact decimal-string amounts, incomplete-profit and missing-rate warnings, rate locking, and confirmed void actions.
+- Added responsive layout and loading, empty, validation, success, and error states.
+
 ## Phase 2A, Step 5
 
 - Added isolated backend test runners for Git Bash and PowerShell; each applies all migrations to a scratch database, runs pytest, and removes the database.
