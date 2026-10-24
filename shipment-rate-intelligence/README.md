@@ -25,6 +25,13 @@ docker compose run --rm -it backend python scripts/create_first_users.py
 # prompt says it is not attached to a TTY:
 # winpty docker compose run --rm -it backend python scripts/create_first_users.py
 
+# Reset a local user's password. The script prompts for the user's email and
+# the new password twice; passwords are not echoed.
+docker compose run --rm -it backend python scripts/reset_password.py
+# In Git Bash on Windows, use `winpty` before `docker` only if the password
+# prompt says it is not attached to a TTY:
+# winpty docker compose run --rm -it backend python scripts/reset_password.py
+
 # Start the API on the host binding 127.0.0.1:8001.
 docker compose up -d --build backend
 
