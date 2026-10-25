@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type JobDetail, type Lookups } from "./api";
+import { api, type JobDetail, type Lookups, type Party } from "./api";
 import { formatMoney } from "./money";
 
-const decimalPattern = /^\d+(?:\.\d{1,4})?$/;
+const moneyPattern = /^\d+(?:\.\d{1,4})?$/;
+const exchangeRatePattern = /^\d+(?:\.\d{1,8})?$/;
 
 export default function JobPage({ role }: { role: "owner" | "staff" }) {
   const { jobId = "" } = useParams();
@@ -90,6 +91,11 @@ export default function JobPage({ role }: { role: "owner" | "staff" }) {
         <Containers job={job} onChanged={reload} />
         <Voyages job={job} onChanged={reload} />
         <Charges job={job} lookups={lookups} role={role} onChanged={reload} />
+        <Documents job={job} lookups={lookups} onChanged={reload} />
+        <Invoices job={job} onChanged={reload} />
+        <SupplierBills job={job} onChanged={reload} />
+        <Reminders job={job} onChanged={reload} />
+        <History job={job} />
       </div>
     </>
   );
@@ -354,7 +360,7 @@ function ChargeForm({ jobId, lookups, baseCurrency, onSaved }: { jobId: string; 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!decimalPattern.test(quantity) || !decimalPattern.test(unitAmount)) {
+    if (!moneyPattern.test(quantity) || !moneyPattern.test(unitAmount)) {
       setMessage("Enter quantity and amount as decimal numbers with up to 4 decimal places.");
       return;
     }
@@ -435,6 +441,479 @@ function ChargeActions({ charge, job, onChanged }: { charge: JobDetail["charges"
   </div>;
 }
 
+function Documents({ job, lookups, onChanged }: { job: JobDetail; lookups: Lookups; onChanged: () => void }) {
+  const [adding, setAdding] = useState(false);
+  const [documentCode, setDocumentCode] = useState("");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (documentCode || !lookups.document_types.length) return;
+    setDocumentCode(lookups.document_types[0].code);
+  }, [documentCode, lookups.document_types]);
+
+  async function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    setBusy(true);
+    try {
+      await api.createDocument(job.id, { document_code: documentCode, title: title.trim() });
+      setTitle("");
+      setAdding(false);
+      setMessage("Document added. Upload file metadata to add its first version.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not add this document.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const missing = new Set(job.missing_documents.map((item) => item.code));
+  return (
+    <section className="panel job-section">
+      <PanelTitle title="Documents" subtitle="File metadata and forwarding records" action={
+        <button className="text-button" onClick={() => setAdding((value) => !value)}>{adding ? "Cancel" : "+ Add document"}</button>
+      } />
+      {job.missing_documents.length > 0 && <div className="missing-documents">
+        <strong>Required documents still missing</strong>
+        {job.missing_documents.map((item) => <span key={item.code}>{item.name}</span>)}
+      </div>}
+      {adding && <form className="inline-form compact-form" onSubmit={(event) => void add(event)}>
+        <label>Document type<select required value={documentCode} onChange={(event) => setDocumentCode(event.target.value)}>
+          {lookups.document_types.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+        </select></label>
+        <label>Title<input required maxLength={300} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+        <button className="button button-primary" disabled={busy || !documentCode}>{busy ? "Adding…" : "Save document"}</button>
+      </form>}
+      {message && <p className="form-message" role="status">{message}</p>}
+      {job.documents.length ? <div className="document-list">
+        {job.documents.map((document) => <DocumentRow key={document.id} document={document} missing={missing.has(document.document_code)} onChanged={onChanged} />)}
+      </div> : <EmptyState title="No documents added" body="Document file contents stay in your file store; this page records versions and forwarding metadata only." />}
+    </section>
+  );
+}
+
+function DocumentRow({ document, missing, onChanged }: {
+  document: JobDetail["documents"][number]; missing: boolean; onChanged: () => void;
+}) {
+  const [addingVersion, setAddingVersion] = useState(false);
+  const [filename, setFilename] = useState("");
+  const [mime, setMime] = useState("application/pdf");
+  const [size, setSize] = useState("");
+  const [sha256, setSha256] = useState("");
+  const [storageKey, setStorageKey] = useState("");
+  const [status, setStatus] = useState<"draft" | "sent_for_review" | "approved" | "final">("draft");
+  const [notes, setNotes] = useState("");
+  const [forwardVersion, setForwardVersion] = useState("");
+  const [contact, setContact] = useState("");
+  const [channel, setChannel] = useState<"email" | "whatsapp" | "hand" | "courier" | "other">("email");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const versions = document.versions ?? [];
+
+  async function saveVersion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!/^\d+$/.test(size)) {
+      setMessage("Enter the file size as a whole number of bytes.");
+      return;
+    }
+    if (!/^[a-fA-F0-9]{64}$/.test(sha256)) {
+      setMessage("Enter the file's 64-character SHA-256 checksum.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.createDocumentVersion(document.id, {
+        filename: filename.trim(), mime: mime.trim(), size_bytes: parseInteger(size), sha256,
+        storage_key: storageKey.trim(), status, notes: notes.trim() || undefined,
+      });
+      setAddingVersion(false);
+      setFilename("");
+      setSize("");
+      setSha256("");
+      setStorageKey("");
+      setNotes("");
+      setMessage("Version saved.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not save this version.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function forward(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.forwardDocument(document.id, {
+        version_id: forwardVersion,
+        to_contact: contact.trim() || undefined,
+        channel,
+      });
+      setMessage("Forwarding recorded.");
+      setForwardVersion("");
+      setContact("");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not record forwarding.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="document-card">
+      <div className="document-title-row">
+        <div><strong>{document.document_name}</strong><span>{document.title}</span></div>
+        <div className="document-badges">
+          {missing && <span className="profit-warning">Required · missing</span>}
+          {!missing && <span className="rate-locked">Requirement met</span>}
+        </div>
+      </div>
+      {versions.length ? <ol className="version-list">{versions.map((version) => (
+        <li key={version.id}>
+          <div className="version-top"><strong>Version {version.version_no}: {version.filename}</strong><StatusBadge status={version.status} /></div>
+          <span>{version.mime} · {version.size_bytes.toLocaleString("en")} bytes · {formatDateTime(version.created_at)}</span>
+          <span className="checksum">{version.sha256}</span>
+          {(version.forwards ?? []).map((forwardRecord) => <span key={forwardRecord.id} className="forward-record">Forwarded by {forwardRecord.channel} to {forwardRecord.to_contact ?? "contact"} · {formatDateTime(forwardRecord.forwarded_at)}</span>)}
+        </li>
+      ))}</ol> : <p className="empty-row">No versions have been recorded.</p>}
+      <div className="document-actions">
+        <button className="small-action" onClick={() => setAddingVersion((value) => !value)}>{addingVersion ? "Cancel version" : "Add version / mark final"}</button>
+      </div>
+      {addingVersion && <form className="inline-form document-form" onSubmit={(event) => void saveVersion(event)}>
+        <label>Filename<input required maxLength={500} value={filename} onChange={(event) => setFilename(event.target.value)} /></label>
+        <label>MIME type<input required maxLength={200} value={mime} onChange={(event) => setMime(event.target.value)} /></label>
+        <label>Size in bytes<input required inputMode="numeric" value={size} onChange={(event) => setSize(event.target.value)} /></label>
+        <label>Version status<select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
+          <option value="draft">Draft</option><option value="sent_for_review">Sent for review</option><option value="approved">Approved</option><option value="final">Final</option>
+        </select></label>
+        <label className="wide-field">SHA-256 checksum<input required minLength={64} maxLength={64} value={sha256} onChange={(event) => setSha256(event.target.value)} /></label>
+        <label className="wide-field">Storage key<input required maxLength={1000} value={storageKey} onChange={(event) => setStorageKey(event.target.value)} /></label>
+        <label className="wide-field">Notes (optional)<input maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        <p className="form-message wide-field">Enter metadata for a file already stored in your configured file store. This form does not upload file bytes.</p>
+        <button className="button button-primary wide-field" disabled={busy}>{busy ? "Saving…" : "Save version"}</button>
+      </form>}
+      {versions.length > 0 && <form className="inline-form forward-form" onSubmit={(event) => void forward(event)}>
+        <label>Version to forward<select required value={forwardVersion} onChange={(event) => setForwardVersion(event.target.value)}>
+          <option value="">Choose version</option>{versions.map((version) => <option key={version.id} value={version.id}>Version {version.version_no} · {version.filename}</option>)}
+        </select></label>
+        <label>Channel<select value={channel} onChange={(event) => setChannel(event.target.value as typeof channel)}>
+          <option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="hand">Hand delivery</option><option value="courier">Courier</option><option value="other">Other</option>
+        </select></label>
+        <label>Contact (optional)<input maxLength={300} value={contact} onChange={(event) => setContact(event.target.value)} /></label>
+        <button className="button button-secondary" disabled={busy || !forwardVersion}>Record forward</button>
+      </form>}
+      {message && <p className="form-message" role="status">{message}</p>}
+    </article>
+  );
+}
+
+function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [dueDate, setDueDate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const confirmedSellCharges = job.charges.filter((charge) => charge.side === "sell" && charge.status === "confirmed");
+  const eligible = confirmedSellCharges.filter((charge) => charge.currency === job.base_currency);
+
+  function toggleCharge(id: string) {
+    setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected.length) {
+      setMessage("Choose at least one confirmed selling charge.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.createInvoice(job.id, { charge_ids: selected, due_date: dueDate || undefined });
+      setSelected([]);
+      setDueDate("");
+      setMessage("Draft invoice created.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not create this invoice.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel job-section">
+      <PanelTitle title="Invoices" subtitle="Create invoices from confirmed selling charges" />
+      {eligible.length ? <form className="inline-form invoice-create-form" onSubmit={(event) => void create(event)}>
+        <fieldset className="charge-picker wide-field"><legend>Choose charges · invoice currency {job.base_currency}</legend>
+          {eligible.map((charge) => <label key={charge.id} className="checkbox-row">
+            <input type="checkbox" checked={selected.includes(charge.id)} onChange={() => toggleCharge(charge.id)} />
+            <span>{charge.charge_name} · {formatMoney(charge.amount, charge.currency)}</span>
+          </label>)}
+        </fieldset>
+        {confirmedSellCharges.length > eligible.length && <p className="form-message wide-field">Only charges in the organization base currency can be added to invoices.</p>}
+        <label>Due date (optional)<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+        <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? "Creating…" : "Create draft invoice"}</button>
+      </form> : <p className="empty-row">Add confirmed selling charges in {job.base_currency} before creating an invoice.</p>}
+      {message && <p className="form-message" role="status">{message}</p>}
+      {job.invoices.length ? <div className="finance-list">{job.invoices.map((invoice) => (
+        <InvoiceRow key={invoice.id} invoice={invoice} onChanged={onChanged} />
+      ))}</div> : <EmptyState title="No invoices yet" body="Draft and issued invoices will appear here." />}
+    </section>
+  );
+}
+
+function InvoiceRow({ invoice, onChanged }: { invoice: JobDetail["invoices"][number]; onChanged: () => void }) {
+  const [paying, setPaying] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("bank_transfer");
+  const [reference, setReference] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function updateStatus(action: "issue" | "void") {
+    const verb = action === "issue" ? "Issue" : "Void";
+    if (!window.confirm(`${verb} invoice ${invoice.invoice_number}? ${action === "void" ? "This cannot be undone." : ""}`)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      if (action === "issue") await api.issueInvoice(invoice.id);
+      else await api.voidInvoice(invoice.id, `Voided from job ${invoice.invoice_number}`);
+      setMessage(action === "issue" ? "Invoice issued." : "Invoice voided.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : `Could not ${action} this invoice.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pay(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isPositiveDecimal(amount, moneyPattern)) {
+      setMessage("Enter a payment amount greater than zero, with up to 4 decimal places.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.recordPayment("invoice", invoice.id, {
+        amount, currency: invoice.currency, method: method.trim(),
+        reference: reference.trim() || undefined,
+      });
+      setMessage("Payment recorded.");
+      setAmount("");
+      setReference("");
+      setPaying(false);
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not record payment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="finance-card">
+      <div className="finance-card-heading">
+        <div><strong>{invoice.invoice_number}</strong><span>{formatMoney(invoice.total, invoice.currency)} · paid {formatMoney(invoice.paid, invoice.currency)} · balance {formatMoney(invoice.balance, invoice.currency)}</span></div>
+        <StatusBadge status={invoice.status} />
+      </div>
+      <div className="finance-card-sub"><span>Due {invoice.due_date ? formatDate(invoice.due_date) : "not set"}</span><span>{invoice.lines.length} line(s)</span></div>
+      {invoice.lines.map((line) => <div className="line-item" key={line.id}><span>{line.description} · {line.quantity} × {formatMoney(line.unit_price, invoice.currency)}</span><strong>{formatMoney(line.amount, invoice.currency)}</strong></div>)}
+      {invoice.payments.map((payment) => <div className="payment-item" key={payment.id}><span>Payment · {payment.method} · {formatDateTime(payment.paid_at)}</span><strong>{formatMoney(payment.amount, payment.currency)}</strong></div>)}
+      <div className="finance-actions">
+        {invoice.status === "draft" && <button className="small-action" disabled={busy} onClick={() => void updateStatus("issue")}>Issue invoice</button>}
+        {invoice.status !== "void" && <button className="small-action danger-action" disabled={busy} onClick={() => void updateStatus("void")}>Void invoice</button>}
+        {invoice.status === "issued" && isPositiveDecimal(invoice.balance, moneyPattern) && <button className="small-action" onClick={() => setPaying((value) => !value)}>{paying ? "Cancel payment" : "Record payment"}</button>}
+      </div>
+      {paying && <form className="inline-form payment-form" onSubmit={(event) => void pay(event)}>
+        <label>Amount<input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={invoice.currency} /></label>
+        <label>Method<input required maxLength={100} value={method} onChange={(event) => setMethod(event.target.value)} /></label>
+        <label>Reference (optional)<input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
+        <button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save payment"}</button>
+      </form>}
+      {message && <p className="form-message" role="status">{message}</p>}
+    </article>
+  );
+}
+
+function SupplierBills({ job, onChanged }: { job: JobDetail; onChanged: () => void }) {
+  const [suppliers, setSuppliers] = useState<Party[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [supplierId, setSupplierId] = useState("");
+  const [billNumber, setBillNumber] = useState("");
+  const [currency, setCurrency] = useState(job.base_currency);
+  const [dueDate, setDueDate] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    api.parties("supplier")
+      .then((response) => { if (mounted) setSuppliers(response.items); })
+      .catch((reason: unknown) => { if (mounted) setMessage(reason instanceof Error ? reason.message : "Could not load suppliers."); });
+    return () => { mounted = false; };
+  }, []);
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isPositiveDecimal(amount, moneyPattern)) {
+      setMessage("Enter a bill amount greater than zero, with up to 4 decimal places.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.createSupplierBill(job.id, {
+        supplier_id: supplierId, bill_number: billNumber.trim(), currency,
+        due_date: dueDate || undefined,
+        lines: [{ description: description.trim(), quantity: "1", unit_price: amount }],
+      });
+      setBillNumber("");
+      setDescription("");
+      setAmount("");
+      setDueDate("");
+      setAdding(false);
+      setMessage("Supplier bill added.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not add this supplier bill.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel job-section">
+      <PanelTitle title="Supplier bills" subtitle="Supplier costs and payment balances" action={
+        <button className="text-button" onClick={() => setAdding((value) => !value)}>{adding ? "Cancel" : "+ Add bill"}</button>
+      } />
+      {adding && <form className="inline-form bill-form" onSubmit={(event) => void create(event)}>
+        <label>Supplier<select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">Choose supplier</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
+        <label>Bill number<input required maxLength={100} value={billNumber} onChange={(event) => setBillNumber(event.target.value)} /></label>
+        <label>Currency<input required minLength={3} maxLength={3} pattern="[A-Z]{3}" value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></label>
+        <label>Due date (optional)<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+        <label>Description<input required maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>Amount<input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+        <p className="form-message wide-field">For USD bills, record a USD-to-base exchange rate when you enter a payment.</p>
+        <button className="button button-primary wide-field" disabled={busy || !supplierId}>{busy ? "Saving…" : "Save bill"}</button>
+      </form>}
+      {message && <p className="form-message" role="status">{message}</p>}
+      {job.supplier_bills.length ? <div className="finance-list">{job.supplier_bills.map((bill) => <SupplierBillRow key={bill.id} bill={bill} baseCurrency={job.base_currency} onChanged={onChanged} />)}</div> : <EmptyState title="No supplier bills" body="Supplier bills and their balances will appear here." />}
+    </section>
+  );
+}
+
+function SupplierBillRow({ bill, baseCurrency, onChanged }: {
+  bill: JobDetail["supplier_bills"][number]; baseCurrency: string; onChanged: () => void;
+}) {
+  const [paying, setPaying] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("bank_transfer");
+  const [reference, setReference] = useState("");
+  const [fx, setFx] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function pay(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isPositiveDecimal(amount, moneyPattern)) {
+      setMessage("Enter a payment amount greater than zero, with up to 4 decimal places.");
+      return;
+    }
+    if (bill.currency !== baseCurrency && !isPositiveDecimal(fx, exchangeRatePattern)) {
+      setMessage("Enter the exchange rate as a positive decimal number.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.recordPayment("bill", bill.id, {
+        amount, currency: bill.currency, method: method.trim(),
+        reference: reference.trim() || undefined,
+        exchange_rate_to_base: fx || undefined,
+      });
+      setMessage("Payment recorded.");
+      setAmount("");
+      setReference("");
+      setFx("");
+      setPaying(false);
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not record payment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <article className="finance-card">
+    <div className="finance-card-heading"><div><strong>{bill.bill_number} · {bill.supplier_name ?? "Supplier"}</strong><span>{formatMoney(bill.amount, bill.currency)} · paid {formatMoney(bill.paid, bill.currency)} · balance {formatMoney(bill.balance, bill.currency)}</span></div><StatusBadge status={bill.status} /></div>
+    <div className="finance-card-sub"><span>Due {bill.due_date ? formatDate(bill.due_date) : "not set"}</span><span>{bill.lines.length} line(s)</span></div>
+    {bill.lines.map((line) => <div className="line-item" key={line.id}><span>{line.description} · {line.quantity} × {formatMoney(line.unit_price, bill.currency)}</span><strong>{formatMoney(line.amount, bill.currency)}</strong></div>)}
+    {bill.payments.map((payment) => <div className="payment-item" key={payment.id}><span>Payment · {payment.method} · {formatDateTime(payment.paid_at)}</span><strong>{formatMoney(payment.amount, payment.currency)}</strong></div>)}
+    {isPositiveDecimal(bill.balance, moneyPattern) && bill.status !== "void" && <button className="small-action" onClick={() => setPaying((value) => !value)}>{paying ? "Cancel payment" : "Record payment"}</button>}
+    {paying && <form className="inline-form payment-form" onSubmit={(event) => void pay(event)}>
+      <label>Amount<input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+      <label>Method<input required maxLength={100} value={method} onChange={(event) => setMethod(event.target.value)} /></label>
+      {bill.currency !== baseCurrency && <label>Exchange rate to base<input required inputMode="decimal" value={fx} onChange={(event) => setFx(event.target.value)} /></label>}
+      <label>Reference (optional)<input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
+      <button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save payment"}</button>
+    </form>}
+    {message && <p className="form-message" role="status">{message}</p>}
+  </article>;
+}
+
+function Reminders({ job, onChanged }: { job: JobDetail; onChanged: () => void }) {
+  const [message, setMessage] = useState("");
+  const [busyId, setBusyId] = useState("");
+  async function update(id: string, action: "done" | "dismiss" | "snooze") {
+    setBusyId(id);
+    setMessage("");
+    try {
+      await api.reminder(id, action, new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+      setMessage(action === "done" ? "Reminder marked done." : action === "snooze" ? "Reminder snoozed for one day." : "Reminder dismissed.");
+      onChanged();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not update this reminder.");
+    } finally {
+      setBusyId("");
+    }
+  }
+  const reminders = job.open_reminders;
+  return <section className="panel job-section">
+    <PanelTitle title="Reminders" subtitle="Open items and snoozed follow-ups" />
+    {message && <p className="form-message" role="status">{message}</p>}
+    {reminders.length ? <ul className="job-reminders">{reminders.map((reminder) => <li key={reminder.id}>
+      <div><span className={`severity-tag severity-${reminder.severity}`}>{reminder.severity}</span><strong>{reminder.message}</strong><span>{reminder.status === "snoozed" && reminder.snoozed_until ? `Snoozed until ${formatDateTime(reminder.snoozed_until)}` : `Due ${formatDateTime(reminder.due_at)}`}</span></div>
+      <div className="finance-actions">
+        <button className="small-action" disabled={busyId === reminder.id} onClick={() => void update(reminder.id, "done")}>Done</button>
+        <button className="small-action" disabled={busyId === reminder.id} onClick={() => void update(reminder.id, "snooze")}>Snooze 1 day</button>
+        <button className="small-action danger-action" disabled={busyId === reminder.id} onClick={() => void update(reminder.id, "dismiss")}>Dismiss</button>
+      </div>
+    </li>)}</ul> : <EmptyState title="No open reminders" body="This shipment has no pending follow-ups." />}
+  </section>;
+}
+
+function History({ job }: { job: JobDetail }) {
+  const history = [...job.history].sort((left, right) => right.occurred_at.localeCompare(left.occurred_at));
+  return <section className="panel job-section">
+    <PanelTitle title="History" subtitle="Read-only audit and event timeline" />
+    {history.length ? <ol className="history-list">{history.map((entry, index) => <li key={`${entry.record_id}-${entry.source}-${index}`}>
+      <time>{formatDateTime(entry.occurred_at)}</time>
+      <strong>{entry.action.replaceAll("_", " ")}</strong>
+      <span>{entry.source}{entry.detail ? ` · ${entry.detail}` : ""}</span>
+    </li>)}</ol> : <EmptyState title="No history recorded" body="Job changes and events will appear here." />}
+  </section>;
+}
+
 function PanelTitle({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return <div className="panel-heading"><div><h2>{title}</h2><p>{subtitle}</p></div>{action}</div>;
 }
@@ -475,4 +954,14 @@ function formatDate(value: string) {
 
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function parseInteger(value: string): number {
+  const result = Number(value);
+  if (!Number.isSafeInteger(result)) throw new Error("File size must be a safe whole number of bytes.");
+  return result;
+}
+
+function isPositiveDecimal(value: string, pattern: RegExp): boolean {
+  return pattern.test(value) && /[1-9]/.test(value);
 }

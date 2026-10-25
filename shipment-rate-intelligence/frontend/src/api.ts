@@ -160,12 +160,15 @@ export interface JobDetail {
     id: string; invoice_number: string; status: string; currency: string; base_currency: string;
     fx_rate: string; subtotal: string; tax_total: string; total: string; issue_date: string | null;
     due_date: string | null; client_id: string; paid: string; balance: string; revision_no: number;
-    lines: Array<Record<string, unknown>>; payments: Payment[];
+    lines: Array<{ id: string; description: string; quantity: string; unit_price: string; amount: string }>;
+    payments: Payment[];
   }>;
   supplier_bills: Array<{
     id: string; supplier_id: string; supplier_name: string | null; bill_number: string;
     currency: string; amount: string; due_date: string | null; status: string; paid: string;
-    balance: string; lines: Array<Record<string, unknown>>; payments: Payment[];
+    balance: string;
+    lines: Array<{ id: string; description: string; quantity: string; unit_price: string; amount: string }>;
+    payments: Payment[];
   }>;
   open_reminders: Reminder[];
   next_actions: Array<{ reminder_id: string; code: string; message: string; severity: string; due_at: string }>;
@@ -309,6 +312,55 @@ export const api = {
   }) => request(`/charges/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
   lockChargeRate: (id: string) => request(`/charges/${encodeURIComponent(id)}/lock-rate`, { method: "POST", body: JSON.stringify({}) }),
   voidCharge: (id: string) => request(`/charges/${encodeURIComponent(id)}/void`, { method: "POST", body: JSON.stringify({}) }),
+  createDocument: (jobId: string, document: { document_code: string; title: string }) =>
+    request(`/jobs/${encodeURIComponent(jobId)}/documents`, {
+      method: "POST",
+      headers: { "Idempotency-Key": `document-${crypto.randomUUID()}` },
+      body: JSON.stringify(document),
+    }),
+  createDocumentVersion: (documentId: string, version: {
+    filename: string; mime: string; size_bytes: number; sha256: string; storage_key: string;
+    status: "draft" | "sent_for_review" | "approved" | "final"; notes?: string;
+  }) => request(`/documents/${encodeURIComponent(documentId)}/versions`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `document-version-${crypto.randomUUID()}` },
+    body: JSON.stringify(version),
+  }),
+  forwardDocument: (documentId: string, forward: {
+    version_id: string; to_contact?: string; channel: "email" | "whatsapp" | "hand" | "courier" | "other";
+    forwarded_at?: string; notes?: string;
+  }) => request(`/documents/${encodeURIComponent(documentId)}/forwards`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `document-forward-${crypto.randomUUID()}` },
+    body: JSON.stringify(forward),
+  }),
+  createInvoice: (jobId: string, invoice: { charge_ids: string[]; due_date?: string }) =>
+    request(`/jobs/${encodeURIComponent(jobId)}/invoices`, {
+      method: "POST",
+      headers: { "Idempotency-Key": `invoice-${crypto.randomUUID()}` },
+      body: JSON.stringify(invoice),
+    }),
+  issueInvoice: (id: string) => request(`/invoices/${encodeURIComponent(id)}/issue`, { method: "POST", body: JSON.stringify({}) }),
+  voidInvoice: (id: string, reason: string) =>
+    request(`/invoices/${encodeURIComponent(id)}/void`, { method: "POST", body: JSON.stringify({ reason }) }),
+  createSupplierBill: (jobId: string, bill: {
+    supplier_id: string; bill_number: string; currency: string; due_date?: string;
+    lines: Array<{ description: string; quantity: string; unit_price: string }>;
+  }) => request(`/jobs/${encodeURIComponent(jobId)}/supplier-bills`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `supplier-bill-${crypto.randomUUID()}` },
+    body: JSON.stringify(bill),
+  }),
+  recordPayment: (target: "invoice" | "bill", id: string, payment: {
+    amount: string; currency: string; method: string; reference?: string;
+    paid_at?: string; exchange_rate_to_base?: string;
+  }) => request(target === "invoice"
+    ? `/invoices/${encodeURIComponent(id)}/payments`
+    : `/supplier-bills/${encodeURIComponent(id)}/payments`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `payment-${crypto.randomUUID()}` },
+    body: JSON.stringify(payment),
+  }),
   parties: (type?: string) => {
     const query = new URLSearchParams({ limit: "200" });
     if (type) query.set("type", type);
