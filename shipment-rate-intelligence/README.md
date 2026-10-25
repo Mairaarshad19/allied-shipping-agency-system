@@ -53,6 +53,15 @@ npm run dev
 
 Vite serves the app at `http://127.0.0.1:5173`. Browser requests use the same-origin `/api` prefix, which Vite proxies to `http://127.0.0.1:8001` so the session cookie is sent automatically. The dependency versions are pinned in `frontend/package-lock.json`.
 
+Run the frontend checks from the same Git Bash directory:
+
+```bash
+npm run build
+npm test
+```
+
+The owner workspace includes client management, organization defaults, and manual exchange-rate entry; staff can review settings but cannot add rates.
+
 ## Tests
 
 Both backend runners create an isolated scratch database, apply all migrations, run pytest, and drop the database afterward. The DB runner checks fresh migrations, legacy upgrade, SQL assertions, and concurrent job numbering.

@@ -368,6 +368,14 @@ export const api = {
   },
   createParty: (party: { name: string; types: string[]; email?: string; phone?: string; notes?: string }) =>
     request<Party>("/parties", { method: "POST", body: JSON.stringify(party) }),
+  updateParty: (id: string, party: { name?: string; email?: string | null; phone?: string | null; notes?: string | null }) =>
+    request<Party>(`/parties/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(party) }),
+  createExchangeRate: (base: string, quote: string, rate: string) =>
+    request("/exchange-rates", {
+      method: "POST",
+      headers: { "Idempotency-Key": `manual-rate-${crypto.randomUUID()}` },
+      body: JSON.stringify({ base, quote, rate }),
+    }),
   createJob: (job: {
     client_id: string;
     mode: "sea" | "air" | "road";

@@ -34,6 +34,17 @@
 - Added buy/sell charge tables, exact decimal-string display and inputs, owner-only profit presentation, missing-rate warnings, rate locking, and confirm-before-void.
 - Verified with `npm run build`: TypeScript check and Vite production build passed.
 
+## Phase 2B, Step 4b
+
+- Added job documents and metadata versions/forwarding, invoice creation and payment recording, supplier bills and payments, reminder actions, and read-only job history.
+- Verified with `npm run build`: TypeScript check passed and Vite built 34 modules.
+
+## Phase 2B, Step 5
+
+- Replaced the Clients and Settings placeholders with client list/add/edit and read-only organization prefix/base currency plus exchange rates and owner-only manual rate entry.
+- Added responsive empty states, mobile layout, and three Vitest checks for API error handling and decimal-string money formatting.
+- Validation: frontend build passed (35 modules); Vitest **3 passed**; backend **14 passed, 0 failed**; DB suite **72 pass notices, 0 failures/errors**.
+
 ## Phase 2A implementation notes
 
 - Step 3 adds `/dashboard`, `/jobs` search, and `/jobs/{id}` detail reads.

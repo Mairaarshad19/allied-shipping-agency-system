@@ -10,6 +10,7 @@ import {
 } from "react-router-dom";
 import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
 import JobPage from "./JobPage";
+import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
 import { formatMoney } from "./money";
 
 type AuthState = {
@@ -85,8 +86,8 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
-          <Route path="/clients" element={<Placeholder title="Clients" body="Your clients and partners will appear here." />} />
-          <Route path="/settings" element={<Placeholder title="Settings" body="Workspace settings will appear here." />} />
+          <Route path="/clients" element={<ClientsPage />} />
+          <Route path="/settings" element={<SettingsPage role={user?.role ?? "staff"} />} />
         </Route>
         <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} replace />} />
       </Routes>
@@ -218,14 +219,6 @@ function NavItem({ to, marker, children }: { to: string; marker: string; childre
     <NavLink to={to} className={({ isActive }) => `navigation-link${isActive ? " active" : ""}`}>
       <span className="nav-marker" aria-hidden="true">{marker}</span>{children}
     </NavLink>
-  );
-}
-
-function Placeholder({ title, body }: { title: string; body: string }) {
-  return (
-    <section className="page-heading">
-      <div><p className="eyebrow">WORKSPACE</p><h1>{title}</h1><p className="intro-copy">{body}</p></div>
-    </section>
   );
 }
 

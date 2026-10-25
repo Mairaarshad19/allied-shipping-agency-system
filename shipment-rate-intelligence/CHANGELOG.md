@@ -1,5 +1,16 @@
 # Changelog
 
+## Phase 2B, Step 4b
+
+- Added document versioning/forwarding, invoice creation and payments, supplier bills and payments, reminder actions, and read-only job history to the job page.
+- Validation: `npm run build` passed; TypeScript check and Vite production build completed (34 modules transformed).
+
+## Phase 2B, Step 5
+
+- Replaced client/settings placeholders with client list/add/edit and organization settings for job prefix, base currency, exchange rates, and owner-only manual rate entry.
+- Added responsive empty states and three Vitest checks for API errors and exact decimal-string money formatting.
+- Validation: frontend build passed (35 modules), Vitest **3 passed**, backend **14 passed, 0 failed**, DB suite **72 pass notices, 0 failures/errors**.
+
 ## Phase 2B, Step 0
 
 - Added `/auth/me`, tenant-scoped parties list/create/update, duplicate-name warnings, and `/lookups`.

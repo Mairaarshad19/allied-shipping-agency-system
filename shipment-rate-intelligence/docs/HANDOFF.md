@@ -18,6 +18,8 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 - Phase 2B Step 2: six-metric dashboard, attention list, reminder actions, overdue invoices and job table; dashboard API totals and display fields.
 - Phase 2B Step 3: searchable/filterable/paginated jobs, exact-money/status display, new-job form, and quick client creation.
 - Phase 2B Step 4a: job overview, timeline/event correction, containers, voyages/ETA, buy/sell charges, profit summary and rate locking/voiding.
+- Phase 2B Step 4b: documents and forwarding, invoices/payments, supplier bills/payments, reminder actions, and read-only job history.
+- Phase 2B Step 5: client list/add/edit, read-only organization prefix/base currency, exchange-rate list and owner-only manual rate entry; responsive empty states and focused frontend tests.
 - Phase 1R database migrations and checks, including migration 0008 permission fix.
 - Phase 2A Steps 1-2: backend skeleton, tenant context, authentication, first-user setup, rate limiting, and logout invalidation.
 - Phase 2A Step 3: dashboard, job search, and job detail reads.
@@ -27,7 +29,6 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 ## Remaining
 
-- Phase 2B Step 4b and Step 5: documents, invoices, bills, payments, reminders, history, clients/settings, focused tests, polish, final docs and commits.
 - Phase 3 chatbot integration and product behavior.
 - Review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.
 
@@ -35,6 +36,8 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 Use only the latest observed test runner output for reported totals. Never infer success from an earlier phase or from a command that was not run.
 
+Latest Phase 2B Step 5 results: frontend build passed (35 modules), Vitest **3 passed**, backend **14 passed, 0 failed**, DB suite **72 pass notices, 0 failures/errors**.
+
 ## Next step
 
-Continue Phase 2B with Step 4b: complete documents, invoices, supplier bills, payments, reminders, and read-only history on the job page.
+Phase 2B Steps 0-5 are complete. Review remaining pilot decisions in `docs/DECISIONS.md` before production rollout; Phase 3 chatbot integration is next.
