@@ -177,6 +177,84 @@ def test_usd_invoice_pdf_shows_locked_pkr_equivalent() -> None:
         assert response.status_code == 200, response.text
         assert response.content.startswith(b"%PDF")
         assert invoice_number.encode() in response.content
+        assert b"Total: 100.0000 USD" in response.content
         assert b"PKR equivalent: 28000.0000 PKR" in response.content
     finally:
+        api.__exit__(None, None, None)
+
+
+def test_invoice_company_settings_are_scoped_and_used_in_pdf() -> None:
+    migration_url = os.getenv("DATABASE_MIGRATION_URL")
+    app_url = os.getenv("DATABASE_URL")
+    if not migration_url or not app_url:
+        raise RuntimeError("DATABASE_URL and DATABASE_MIGRATION_URL are required for invoice PDF tests")
+
+    org_id, user_id, client_id, suffix = _create_identity(migration_url, "Invoice company settings")
+    other_org, other_user, _, _ = _create_identity(migration_url, "Other invoice company settings")
+    api = _api_client(app_url, org_id, user_id)
+    other_api = _api_client(app_url, other_org, other_user)
+    fields = {
+        "invoice_company_name": " Northstar Logistics ",
+        "invoice_address": " 10 Harbor Road ",
+        "invoice_phone": " +92 300 1234567 ",
+        "invoice_bank_details": " Bank: Example, Account: 12345 ",
+        "invoice_footer": " Thank you for your business ",
+    }
+    try:
+        assert api.get("/settings/invoice-company").json() == {key: "" for key in fields}
+        assert other_api.get("/settings/invoice-company").json() == {key: "" for key in fields}
+
+        saved = api.put("/settings/invoice-company", json=fields)
+        assert saved.status_code == 200, saved.text
+        expected = {key: value.strip() for key, value in fields.items()}
+        assert saved.json() == expected
+        assert api.get("/settings/invoice-company").json() == expected
+        assert other_api.get("/settings/invoice-company").json() == {key: "" for key in fields}
+
+        unknown = api.put("/settings/invoice-company", json={**expected, "unknown": "value"})
+        assert unknown.status_code == 422
+        assert api.put(
+            "/settings/invoice-company",
+            json={**expected, "invoice_footer": "x" * 501},
+        ).status_code == 422
+
+        job_id = _create_job(api, client_id, suffix)
+        invoice_id = uuid4()
+        invoice_number = f"SETTINGS-{suffix[:12]}"
+        with psycopg.connect(migration_url) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO invoices
+                        (id, org_id, job_id, invoice_number, status, currency, base_currency,
+                         fx_rate, fx_source, fx_locked_at, subtotal, tax_total, total, snapshot,
+                         client_id, issued_by)
+                    VALUES (%s, %s, %s, %s, 'draft', 'USD', 'PKR', 280, 'manual', now(),
+                            100, 0, 100, %s, %s, %s)
+                    """,
+                    (invoice_id, org_id, job_id, invoice_number, json.dumps({"job_id": job_id}), client_id, user_id),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO invoice_lines
+                        (org_id, invoice_id, line_no, description, quantity, unit_price, amount, tax_amount)
+                    VALUES (%s, %s, 1, 'USD freight', 1, 100, 100, 0)
+                    """,
+                    (org_id, invoice_id),
+                )
+                cursor.execute(
+                    "UPDATE invoices SET status = 'issued', issue_date = current_date WHERE org_id = %s AND id = %s",
+                    (org_id, invoice_id),
+                )
+
+        pdf_response = api.get(f"/invoices/{invoice_id}/pdf")
+        assert pdf_response.status_code == 200, pdf_response.text
+        for value in expected.values():
+            assert value.encode() in pdf_response.content
+
+        api.cookies.clear()
+        assert api.get("/settings/invoice-company").status_code == 401
+        assert api.put("/settings/invoice-company", json=expected).status_code == 401
+    finally:
+        other_api.__exit__(None, None, None)
         api.__exit__(None, None, None)

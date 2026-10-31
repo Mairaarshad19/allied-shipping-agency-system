@@ -39,7 +39,12 @@
 - Added job documents and metadata versions/forwarding, invoice creation and payment recording, supplier bills and payments, reminder actions, and read-only job history.
 - Verified with `npm run build`: TypeScript check passed and Vite built 34 modules.
 
-## Phase 2B, Step 5
+## Phase 4, Step 2
+
+- Added tenant-scoped invoice company settings, settings UI, and issued-invoice PDF download action.
+- Invoice PDFs now use saved company details and retain the locked-rate PKR equivalent for foreign-currency invoices.
+
+# Phase 2B, Step 5
 
 - Replaced the Clients and Settings placeholders with client list/add/edit and read-only organization prefix/base currency plus exchange rates and owner-only manual rate entry.
 - Added responsive empty states, mobile layout, and three Vitest checks for API error handling and decimal-string money formatting.

@@ -731,6 +731,7 @@ function InvoiceRow({ invoice, onChanged }: { invoice: JobDetail["invoices"][num
         {invoice.status === "draft" && <button className="small-action" disabled={busy} onClick={() => void updateStatus("issue")}>Issue invoice</button>}
         {invoice.status !== "void" && <button className="small-action danger-action" disabled={busy} onClick={() => void updateStatus("void")}>Void invoice</button>}
         {invoice.status === "issued" && isPositiveDecimal(invoice.balance, moneyPattern) && <button className="small-action" onClick={() => setPaying((value) => !value)}>{paying ? "Cancel payment" : "Record payment"}</button>}
+        {invoice.status === "issued" && <button className="small-action" onClick={() => window.open(`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`, "_blank", "noopener,noreferrer")}>Download PDF</button>}
       </div>
       {paying && <form className="inline-form payment-form" onSubmit={(event) => void pay(event)}>
         <label>Amount<input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={invoice.currency} /></label>

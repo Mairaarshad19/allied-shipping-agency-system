@@ -70,6 +70,14 @@ export interface Party {
   notes: string | null;
 }
 
+export interface InvoiceCompanySettings {
+  invoice_company_name: string;
+  invoice_address: string;
+  invoice_phone: string;
+  invoice_bank_details: string;
+  invoice_footer: string;
+}
+
 export interface JobSummary {
   id: string;
   job_number: string;
@@ -271,6 +279,12 @@ export const api = {
   },
   job: (id: string) => request<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
   lookups: () => request<Lookups>("/lookups"),
+  invoiceCompanySettings: () => request<InvoiceCompanySettings>("/settings/invoice-company"),
+  saveInvoiceCompanySettings: (settings: InvoiceCompanySettings) =>
+    request<InvoiceCompanySettings>("/settings/invoice-company", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
   createContainer: (jobId: string, container: { size_type: string; container_number?: string; seal_number?: string; notes?: string }) =>
     request(`/jobs/${encodeURIComponent(jobId)}/containers`, {
       method: "POST",

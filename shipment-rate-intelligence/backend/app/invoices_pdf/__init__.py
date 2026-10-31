@@ -111,9 +111,9 @@ def invoice_pdf(invoice_id: UUID, request: Request) -> Response:
         ])
 
     content = [
-        _paragraph(_setting(settings, "company_name", "[Company name]"), styles["Title"]),
-        _paragraph(_setting(settings, "company_address", "[Company address]"), styles["Normal"]),
-        _paragraph(_setting(settings, "company_phone", "[Company phone]"), styles["Normal"]),
+        _paragraph(_setting(settings, "invoice_company_name", "[Company name]"), styles["Title"]),
+        _paragraph(_setting(settings, "invoice_address", "[Company address]"), styles["Normal"]),
+        _paragraph(_setting(settings, "invoice_phone", "[Company phone]"), styles["Normal"]),
         Spacer(1, 8 * mm),
         _paragraph("INVOICE", styles["Heading1"]),
         _paragraph(f"Invoice number: {invoice['invoice_number']}", styles["Normal"]),
@@ -157,7 +157,7 @@ def invoice_pdf(invoice_id: UUID, request: Request) -> Response:
 
     content.extend([
         Spacer(1, 8 * mm),
-        _paragraph(_setting(settings, "bank_details", "[Bank details]"), styles["Normal"]),
+        _paragraph(_setting(settings, "invoice_bank_details", "[Bank details]"), styles["Normal"]),
         Spacer(1, 4 * mm),
         _paragraph(_setting(settings, "invoice_footer", "[Invoice footer]"), styles["Normal"]),
     ])
