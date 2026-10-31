@@ -8,7 +8,7 @@ ALTER TABLE parties
       'client', 'carrier', 'shipper', 'consignee', 'agent', 'supplier', 'shipping_line'
     ]::text[]
   ),
-  ADD COLUMN notes text;
+  ADD COLUMN IF NOT EXISTS notes text;
 
 CREATE OR REPLACE FUNCTION evaluate_all_active_org_reminders(p_now timestamptz)
 RETURNS integer AS $$
