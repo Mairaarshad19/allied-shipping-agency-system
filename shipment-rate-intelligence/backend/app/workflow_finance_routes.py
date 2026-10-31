@@ -232,6 +232,15 @@ def create_invoice(
             return replay
         if len(body.charge_ids) != len(set(body.charge_ids)):
             raise HTTPException(status_code=422, detail="A selling charge may appear only once.")
+        if connection.execute(
+            """
+            SELECT 1 FROM invoice_lines
+            WHERE org_id = %s AND job_charge_id = ANY(%s::uuid[])
+            LIMIT 1
+            """,
+            (claims.org_id, body.charge_ids),
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="One or more selected sell charges have already been invoiced.")
         job = connection.execute(
             """
             SELECT j.client_id, o.base_currency

@@ -149,7 +149,7 @@ export interface JobDetail {
     id: string; side: "buy" | "sell"; description: string | null; quantity: string;
     unit_amount: string; amount: string; currency: string; tax_amount: string;
     exchange_rate_to_base: string | null; amount_base: string | null; status: string;
-    rate_locked_at: string | null; version: number; charge_code: string; charge_name: string;
+    rate_locked_at: string | null; is_invoiced: boolean; version: number; charge_code: string; charge_name: string;
     party_name: string | null;
   }>;
   profit: {
