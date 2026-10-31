@@ -34,10 +34,21 @@ done
   < "$ROOT/db/dev-setup.sql" || fail
 
 set +e
+PYTEST_ARGS=()
+if (($# == 0)); then
+  PYTEST_ARGS=(backend/tests)
+else
+  for argument in "$@"; do
+    case "$argument" in
+      tests/*) PYTEST_ARGS+=("backend/$argument") ;;
+      *) PYTEST_ARGS+=("$argument") ;;
+    esac
+  done
+fi
 OUTPUT="$("${COMPOSE[@]}" run --rm -T \
   -e DATABASE_URL="$APP_URL" \
   -e DATABASE_MIGRATION_URL="$MIGRATION_URL" \
-  backend pytest -q backend/tests 2>&1)"
+  backend pytest -q "${PYTEST_ARGS[@]}" 2>&1)"
 STATUS=$?
 set -e
 printf '%s\n' "$OUTPUT"
