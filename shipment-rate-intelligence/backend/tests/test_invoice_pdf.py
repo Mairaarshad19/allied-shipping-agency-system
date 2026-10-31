@@ -258,3 +258,82 @@ def test_invoice_company_settings_are_scoped_and_used_in_pdf() -> None:
     finally:
         other_api.__exit__(None, None, None)
         api.__exit__(None, None, None)
+
+
+def test_foreign_currency_charge_invoice_requires_single_locked_currency() -> None:
+    migration_url = os.getenv("DATABASE_MIGRATION_URL")
+    app_url = os.getenv("DATABASE_URL")
+    if not migration_url or not app_url:
+        raise RuntimeError("DATABASE_URL and DATABASE_MIGRATION_URL are required for invoice PDF tests")
+
+    org_id, user_id, client_id, suffix = _create_identity(migration_url, "Foreign invoice")
+    api = _api_client(app_url, org_id, user_id)
+    try:
+        job_id = _create_job(api, client_id, suffix)
+
+        def create_charge(currency: str) -> str:
+            response = api.post(
+                f"/jobs/{job_id}/charges",
+                headers={"Idempotency-Key": f"foreign-{currency.lower()}-{suffix}"},
+                json={
+                    "charge_code": "OCEAN_FREIGHT",
+                    "side": "sell",
+                    "quantity": "1",
+                    "unit_amount": "100.00",
+                    "currency": currency,
+                    "status": "confirmed",
+                },
+            )
+            assert response.status_code == 201, response.text
+            return response.json()["id"]
+
+        usd_charge_id = create_charge("USD")
+        unlocked = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"foreign-unlocked-invoice-{suffix}"},
+            json={"charge_ids": [usd_charge_id], "currency": "USD"},
+        )
+        assert unlocked.status_code == 422
+        assert unlocked.json()["detail"] == "Lock an exchange rate for every foreign-currency sell charge before invoicing."
+
+        for currency, rate in (("USD", "280"), ("EUR", "300")):
+            exchange = api.post(
+                "/exchange-rates",
+                headers={"Idempotency-Key": f"foreign-rate-{currency.lower()}-{suffix}"},
+                json={"base": "PKR", "quote": currency, "rate": rate},
+            )
+            assert exchange.status_code == 201, exchange.text
+
+        locked_usd = api.post(f"/charges/{usd_charge_id}/lock-rate", json={})
+        assert locked_usd.status_code == 200, locked_usd.text
+        eur_charge_id = create_charge("EUR")
+        locked_eur = api.post(f"/charges/{eur_charge_id}/lock-rate", json={})
+        assert locked_eur.status_code == 200, locked_eur.text
+
+        mixed = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"foreign-mixed-invoice-{suffix}"},
+            json={"charge_ids": [usd_charge_id, eur_charge_id], "currency": "USD"},
+        )
+        assert mixed.status_code == 422
+        assert mixed.json()["detail"] == "Invoice charges must all use the same currency."
+
+        invoice = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"foreign-usd-invoice-{suffix}"},
+            json={"charge_ids": [usd_charge_id], "currency": "USD"},
+        )
+        assert invoice.status_code == 201, invoice.text
+        assert invoice.json()["status"] == "draft"
+        assert invoice.json()["currency"] == "USD"
+        assert invoice.json()["total"] == "100.0000"
+
+        issued = api.post(f"/invoices/{invoice.json()['id']}/issue", json={})
+        assert issued.status_code == 200, issued.text
+
+        pdf = api.get(f"/invoices/{invoice.json()['id']}/pdf")
+        assert pdf.status_code == 200, pdf.text
+        assert b"Total: 100.0000 USD" in pdf.content
+        assert b"PKR equivalent: 28000.0000 PKR" in pdf.content
+    finally:
+        api.__exit__(None, None, None)

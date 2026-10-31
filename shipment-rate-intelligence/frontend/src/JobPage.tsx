@@ -624,6 +624,9 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
   const [formOpen, setFormOpen] = useState(false);
   const availability = getInvoiceAvailability(job.charges);
   const invoiceable = availability.kind === "ready" ? availability.charges : [];
+  const selectedCharges = invoiceable.filter((charge) => selected.includes(charge.id));
+  const selectedCurrencies = new Set(selectedCharges.map((charge) => charge.currency));
+  const invoiceCurrency = selectedCharges[0]?.currency ?? job.base_currency;
 
   function toggleCharge(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -645,7 +648,11 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
     setBusy(true);
     setMessage("");
     try {
-      await api.createInvoice(job.id, { charge_ids: selected, due_date: dueDate || undefined });
+      await api.createInvoice(job.id, {
+        charge_ids: selected,
+        due_date: dueDate || undefined,
+        currency: invoiceCurrency,
+      });
       setSelected([]);
       setDueDate("");
       setFormOpen(false);
@@ -665,12 +672,13 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
         ? <>
           {!formOpen && <button className="button button-primary" onClick={openForm}>Create invoice</button>}
           {formOpen && <form className="inline-form invoice-create-form" onSubmit={(event) => void create(event)}>
-            <fieldset className="charge-picker wide-field"><legend>Choose charges</legend>
+            <fieldset className="charge-picker wide-field"><legend>Choose charges · invoice currency {invoiceCurrency}</legend>
               {invoiceable.map((charge) => <label key={charge.id} className="checkbox-row">
                 <input type="checkbox" checked={selected.includes(charge.id)} onChange={() => toggleCharge(charge.id)} />
                 <span>{charge.charge_name} · {formatMoney(charge.amount, charge.currency)}</span>
               </label>)}
             </fieldset>
+            {selectedCurrencies.size > 1 && <p className="form-message wide-field" role="alert">Invoice charges must all use the same currency.</p>}
             <label>Due date (optional)<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
             <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? "Saving…" : "Save as draft"}</button>
             <button className="button button-secondary" type="button" onClick={() => setFormOpen(false)}>Cancel</button>

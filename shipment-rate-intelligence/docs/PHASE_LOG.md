@@ -1,5 +1,11 @@
 # Phase Log
 
+## Phase 4, Steps 2-3
+
+- Added invoice company settings and issued-invoice PDF download on the job page.
+- Added charge confirmation, invoice eligibility messaging, one-time charge invoicing, and single-currency invoices with locked FX conversion.
+- Added backend and Vitest coverage for charge confirmation, duplicate invoices, foreign-currency PDF totals, mixed currencies, and missing locked rates.
+
 ## Phase 2B, Step 0
 
 - Added authenticated `/auth/me`, tenant-scoped party search/create/update, duplicate-name conflicts, and `/lookups`.

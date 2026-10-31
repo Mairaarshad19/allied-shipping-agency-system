@@ -41,6 +41,7 @@ def invoice_pdf(invoice_id: UUID, request: Request) -> Response:
             """
             SELECT i.invoice_number, i.status, i.currency, i.base_currency, i.fx_rate,
                    i.fx_locked_at, i.subtotal, i.tax_total, i.total, i.issue_date, i.due_date,
+                   i.snapshot,
                    p.name AS client_name, j.job_number, b.paid, b.balance
             FROM invoices i
             JOIN jobs j ON j.org_id = i.org_id AND j.id = i.job_id
@@ -57,7 +58,7 @@ def invoice_pdf(invoice_id: UUID, request: Request) -> Response:
 
         lines = connection.execute(
             """
-            SELECT description, quantity, unit_price, amount, tax_amount
+            SELECT description, quantity, unit_price, amount, tax_amount, job_charge_id
             FROM invoice_lines
             WHERE org_id = %s AND invoice_id = %s
             ORDER BY line_no
@@ -141,10 +142,26 @@ def invoice_pdf(invoice_id: UUID, request: Request) -> Response:
         _paragraph(f"Balance: {_formatted(invoice['balance'])} {invoice['currency']}", right),
     ])
     if invoice["currency"] != "PKR" and invoice["base_currency"] == "PKR" and invoice["fx_locked_at"] is not None:
-        pkr_total = (invoice["total"] * invoice["fx_rate"]).quantize(
-            Decimal("0.0001"),
-            rounding=ROUND_HALF_UP,
-        )
+        snapshot = invoice["snapshot"]
+        locked_rates = {
+            str(charge["id"]): Decimal(str(charge["exchange_rate_to_base"]))
+            for charge in snapshot.get("charges", [])
+            if charge.get("id") is not None and charge.get("exchange_rate_to_base") is not None
+        } if isinstance(snapshot, dict) else {}
+        if lines and all(
+            line["job_charge_id"] is not None and str(line["job_charge_id"]) in locked_rates
+            for line in lines
+        ):
+            pkr_total = sum(
+                (
+                    (line["amount"] + line["tax_amount"]) * locked_rates[str(line["job_charge_id"])]
+                    for line in lines
+                ),
+                Decimal(0),
+            )
+        else:
+            pkr_total = invoice["total"] * invoice["fx_rate"]
+        pkr_total = pkr_total.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         content.append(_paragraph(f"PKR equivalent: {_formatted(pkr_total)} PKR", right))
 
     if payments:

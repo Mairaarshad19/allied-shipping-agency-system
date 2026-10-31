@@ -348,7 +348,7 @@ export const api = {
     headers: { "Idempotency-Key": `document-forward-${crypto.randomUUID()}` },
     body: JSON.stringify(forward),
   }),
-  createInvoice: (jobId: string, invoice: { charge_ids: string[]; due_date?: string }) =>
+  createInvoice: (jobId: string, invoice: { charge_ids: string[]; due_date?: string; currency?: string }) =>
     request(`/jobs/${encodeURIComponent(jobId)}/invoices`, {
       method: "POST",
       headers: { "Idempotency-Key": `invoice-${crypto.randomUUID()}` },

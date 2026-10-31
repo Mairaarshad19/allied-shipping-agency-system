@@ -13,7 +13,7 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 ## Done
 
-- Phase 4 Step 2: tenant-scoped invoice company settings, company details form, saved PDF company data, and issued-invoice PDF download button.
+- Phase 4 Steps 2-3: invoice-company settings and PDF data, issued-invoice download, charge confirmation and eligibility flow, one-time sell-charge invoicing, and locked-rate single-currency foreign invoices.
 - Phase 2B Step 0: `/auth/me`, parties and lookups APIs, migration 0009, all-active-organization reminder evaluation, reminder-derived next actions, owner-only manual FX, and new API integration tests.
 - Phase 2B Step 1: pinned React + TypeScript + Vite frontend, cookie-session login, `/auth/me` restoration, responsive authenticated shell, and same-origin Vite API proxy.
 - Phase 2B Step 2: six-metric dashboard, attention list, reminder actions, overdue invoices and job table; dashboard API totals and display fields.
@@ -41,4 +41,4 @@ Latest Phase 2B Step 5 results: frontend build passed (35 modules), Vitest **3 p
 
 ## Next step
 
-Phase 4 Step 2 is complete. Continue with the next Phase 4 step; review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.
+Phase 4 Steps 2-3 are complete. Continue with the next Phase 4 step; review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.

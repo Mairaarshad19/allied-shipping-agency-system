@@ -5,11 +5,11 @@ export interface InvoiceableCharge {
   is_invoiced: boolean;
 }
 
-export type InvoiceAvailability =
-  | { kind: "ready"; charges: InvoiceableCharge[] }
+export type InvoiceAvailability<T extends InvoiceableCharge = InvoiceableCharge> =
+  | { kind: "ready"; charges: T[] }
   | { kind: "message"; message: string };
 
-export function getInvoiceAvailability(charges: InvoiceableCharge[]): InvoiceAvailability {
+export function getInvoiceAvailability<T extends InvoiceableCharge>(charges: T[]): InvoiceAvailability<T> {
   const sellCharges = charges.filter((charge) => charge.side === "sell" && charge.status !== "void");
   if (!sellCharges.length) {
     return { kind: "message", message: "No sell charges yet." };
