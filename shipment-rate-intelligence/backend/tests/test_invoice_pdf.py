@@ -1,0 +1,182 @@
+import json
+import os
+from uuid import uuid4
+
+import psycopg
+from fastapi.testclient import TestClient
+
+from backend.app.config import Settings
+from backend.app.db import Database
+from backend.app.main import create_app
+from backend.app.sessions import issue_session
+
+TEST_SECRET = "test-only-session-secret-that-is-at-least-32-bytes"
+
+
+def _create_identity(migration_url: str, label: str):
+    suffix = uuid4().hex
+    with psycopg.connect(migration_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO organizations (name, slug, base_currency) VALUES (%s, %s, 'PKR') RETURNING id",
+                (f"{label} {suffix}", f"pdf-{suffix[:24]}"),
+            )
+            org_id = cursor.fetchone()[0]
+            for function in (
+                "seed_default_org_settings",
+                "seed_default_document_types",
+                "seed_default_reminder_rules",
+                "seed_default_charge_types",
+                "seed_default_event_types",
+            ):
+                cursor.execute(f"SELECT {function}(%s)", (org_id,))
+            cursor.execute(
+                "INSERT INTO parties (org_id, name, party_types) VALUES (%s, %s, ARRAY['client']) RETURNING id",
+                (org_id, f"{label} Client {suffix}"),
+            )
+            client_id = cursor.fetchone()[0]
+            cursor.execute(
+                "INSERT INTO users (org_id, email, password_hash, full_name, role) "
+                "VALUES (%s, %s, 'not-used', %s, 'owner') RETURNING id",
+                (org_id, f"{label.lower()}-{suffix}@example.test", f"{label} Owner"),
+            )
+            user_id = cursor.fetchone()[0]
+    return org_id, user_id, client_id, suffix
+
+
+def _api_client(app_url: str, org_id, user_id) -> TestClient:
+    settings = Settings(
+        app_env="test",
+        database_url=app_url,
+        session_secret=TEST_SECRET,
+        cookie_secure=False,
+        cors_origins=(),
+    )
+    client = TestClient(create_app(settings, Database(settings)))
+    client.__enter__()
+    client.cookies.set("asa_session", issue_session(user_id, org_id, "owner", TEST_SECRET, 900))
+    return client
+
+
+def _create_job(api: TestClient, client_id, suffix: str) -> str:
+    response = api.post(
+        "/jobs",
+        headers={"Idempotency-Key": f"pdf-job-{suffix}"},
+        json={"client_id": str(client_id), "direction": "import", "mode": "sea"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_invoice_pdf_endpoint_access_and_content() -> None:
+    migration_url = os.getenv("DATABASE_MIGRATION_URL")
+    app_url = os.getenv("DATABASE_URL")
+    if not migration_url or not app_url:
+        raise RuntimeError("DATABASE_URL and DATABASE_MIGRATION_URL are required for invoice PDF tests")
+
+    org_id, user_id, client_id, suffix = _create_identity(migration_url, "Invoice PDF")
+    other_org, other_user, _, _ = _create_identity(migration_url, "Other Invoice PDF")
+    api = _api_client(app_url, org_id, user_id)
+    other_api = _api_client(app_url, other_org, other_user)
+    try:
+        job_id = _create_job(api, client_id, suffix)
+        charge = api.post(
+            f"/jobs/{job_id}/charges",
+            headers={"Idempotency-Key": f"pdf-charge-{suffix}"},
+            json={
+                "charge_code": "OCEAN_FREIGHT",
+                "side": "sell",
+                "quantity": "1",
+                "unit_amount": "125.00",
+                "currency": "PKR",
+                "status": "confirmed",
+            },
+        )
+        assert charge.status_code == 201, charge.text
+        invoice = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"pdf-invoice-{suffix}"},
+            json={"charge_ids": [charge.json()["id"]]},
+        )
+        assert invoice.status_code == 201, invoice.text
+        invoice_id = invoice.json()["id"]
+        assert api.get(f"/invoices/{invoice_id}/pdf").status_code == 409
+        assert other_api.get(f"/invoices/{invoice_id}/pdf").status_code == 404
+
+        issued = api.post(f"/invoices/{invoice_id}/issue", json={})
+        assert issued.status_code == 200, issued.text
+        payment = api.post(
+            f"/invoices/{invoice_id}/payments",
+            headers={"Idempotency-Key": f"pdf-payment-{suffix}"},
+            json={"amount": "25.00", "currency": "PKR", "method": "bank_transfer"},
+        )
+        assert payment.status_code == 201, payment.text
+
+        pdf_response = api.get(f"/invoices/{invoice_id}/pdf")
+        assert pdf_response.status_code == 200
+        assert pdf_response.headers["content-type"] == "application/pdf"
+        assert pdf_response.content.startswith(b"%PDF")
+        assert invoice.json()["invoice_number"].encode() in pdf_response.content
+        assert b"125.0000 PKR" in pdf_response.content
+        assert b"Payments received: 25.0000 PKR" in pdf_response.content
+        assert b"Balance: 100.0000 PKR" in pdf_response.content
+        assert b"PKR equivalent:" not in pdf_response.content
+        assert b"[Company name]" in pdf_response.content
+        assert other_api.get(f"/invoices/{invoice_id}/pdf").status_code == 404
+
+        voided = api.post(f"/invoices/{invoice_id}/void", json={"reason": "PDF test"})
+        assert voided.status_code == 200, voided.text
+        assert api.get(f"/invoices/{invoice_id}/pdf").status_code == 409
+
+        api.cookies.clear()
+        assert api.get(f"/invoices/{invoice_id}/pdf").status_code == 401
+    finally:
+        other_api.__exit__(None, None, None)
+        api.__exit__(None, None, None)
+
+
+def test_usd_invoice_pdf_shows_locked_pkr_equivalent() -> None:
+    migration_url = os.getenv("DATABASE_MIGRATION_URL")
+    app_url = os.getenv("DATABASE_URL")
+    if not migration_url or not app_url:
+        raise RuntimeError("DATABASE_URL and DATABASE_MIGRATION_URL are required for invoice PDF tests")
+
+    org_id, user_id, client_id, suffix = _create_identity(migration_url, "USD Invoice PDF")
+    api = _api_client(app_url, org_id, user_id)
+    try:
+        job_id = _create_job(api, client_id, suffix)
+        invoice_id = uuid4()
+        invoice_number = f"USD-{suffix[:12]}"
+        with psycopg.connect(migration_url) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO invoices
+                        (id, org_id, job_id, invoice_number, status, currency, base_currency,
+                         fx_rate, fx_source, fx_locked_at, subtotal, tax_total, total, snapshot,
+                         client_id, issued_by)
+                    VALUES (%s, %s, %s, %s, 'draft', 'USD', 'PKR', 280, 'manual', now(),
+                            100, 0, 100, %s, %s, %s)
+                    """,
+                    (invoice_id, org_id, job_id, invoice_number, json.dumps({"job_id": job_id}), client_id, user_id),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO invoice_lines
+                        (org_id, invoice_id, line_no, description, quantity, unit_price, amount, tax_amount)
+                    VALUES (%s, %s, 1, 'USD freight', 1, 100, 100, 0)
+                    """,
+                    (org_id, invoice_id),
+                )
+                cursor.execute(
+                    "UPDATE invoices SET status = 'issued', issue_date = current_date WHERE org_id = %s AND id = %s",
+                    (org_id, invoice_id),
+                )
+
+        response = api.get(f"/invoices/{invoice_id}/pdf")
+        assert response.status_code == 200, response.text
+        assert response.content.startswith(b"%PDF")
+        assert invoice_number.encode() in response.content
+        assert b"PKR equivalent: 28000.0000 PKR" in response.content
+    finally:
+        api.__exit__(None, None, None)
