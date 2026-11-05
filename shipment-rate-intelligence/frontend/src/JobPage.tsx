@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type JobDetail, type Lookups, type Party } from "./api";
+import { getInvoiceAvailability } from "./invoiceEligibility";
 import { formatMoney } from "./money";
 
 const moneyPattern = /^\d+(?:\.\d{1,4})?$/;
@@ -418,14 +419,15 @@ function ChargeTable({ title, charges, job, onChanged }: {
 function ChargeActions({ charge, job, onChanged }: { charge: JobDetail["charges"][number]; job: JobDetail; onChanged: () => void }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  async function perform(action: "lock" | "void") {
+  async function perform(action: "lock" | "void" | "confirm") {
     if (action === "void" && !window.confirm(`Void ${charge.charge_name}? This cannot be undone.`)) return;
     setBusy(true);
     setMessage("");
     try {
       if (action === "lock") await api.lockChargeRate(charge.id);
+      else if (action === "confirm") await api.updateCharge(charge.id, { version: charge.version, status: "confirmed" });
       else await api.voidCharge(charge.id);
-      setMessage(action === "lock" ? "Rate locked." : "Charge voided.");
+      setMessage(action === "lock" ? "Rate locked." : action === "confirm" ? "Charge confirmed." : "Charge voided.");
       onChanged();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Could not update this charge.");
@@ -436,6 +438,7 @@ function ChargeActions({ charge, job, onChanged }: { charge: JobDetail["charges"
   const canLock = !charge.exchange_rate_to_base && charge.currency !== job.base_currency && charge.status !== "void";
   return <div className="charge-actions">
     {canLock && <button className="small-action" disabled={busy} onClick={() => void perform("lock")}>Lock rate</button>}
+    {charge.status === "estimate" && <button className="small-action" disabled={busy} onClick={() => void perform("confirm")}>Confirm</button>}
     {charge.status !== "void" && <button className="small-action danger-action" disabled={busy} onClick={() => void perform("void")}>Void</button>}
     {message && <span className="action-hint" role="status">{message}</span>}
   </div>;
@@ -618,11 +621,22 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
   const [dueDate, setDueDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const confirmedSellCharges = job.charges.filter((charge) => charge.side === "sell" && charge.status === "confirmed");
-  const eligible = confirmedSellCharges.filter((charge) => charge.currency === job.base_currency);
+  const [formOpen, setFormOpen] = useState(false);
+  const availability = getInvoiceAvailability(job.charges);
+  const invoiceable = availability.kind === "ready" ? availability.charges : [];
+  const selectedCharges = invoiceable.filter((charge) => selected.includes(charge.id));
+  const selectedCurrencies = new Set(selectedCharges.map((charge) => charge.currency));
+  const invoiceCurrency = selectedCharges[0]?.currency ?? job.base_currency;
 
   function toggleCharge(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function openForm() {
+    setSelected(invoiceable.map((charge) => charge.id));
+    setDueDate("");
+    setMessage("");
+    setFormOpen(true);
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -634,9 +648,14 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
     setBusy(true);
     setMessage("");
     try {
-      await api.createInvoice(job.id, { charge_ids: selected, due_date: dueDate || undefined });
+      await api.createInvoice(job.id, {
+        charge_ids: selected,
+        due_date: dueDate || undefined,
+        currency: invoiceCurrency,
+      });
       setSelected([]);
       setDueDate("");
+      setFormOpen(false);
       setMessage("Draft invoice created.");
       onChanged();
     } catch (reason) {
@@ -649,17 +668,23 @@ function Invoices({ job, onChanged }: { job: JobDetail; onChanged: () => void })
   return (
     <section className="panel job-section">
       <PanelTitle title="Invoices" subtitle="Create invoices from confirmed selling charges" />
-      {eligible.length ? <form className="inline-form invoice-create-form" onSubmit={(event) => void create(event)}>
-        <fieldset className="charge-picker wide-field"><legend>Choose charges · invoice currency {job.base_currency}</legend>
-          {eligible.map((charge) => <label key={charge.id} className="checkbox-row">
-            <input type="checkbox" checked={selected.includes(charge.id)} onChange={() => toggleCharge(charge.id)} />
-            <span>{charge.charge_name} · {formatMoney(charge.amount, charge.currency)}</span>
-          </label>)}
-        </fieldset>
-        {confirmedSellCharges.length > eligible.length && <p className="form-message wide-field">Only charges in the organization base currency can be added to invoices.</p>}
-        <label>Due date (optional)<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-        <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? "Creating…" : "Create draft invoice"}</button>
-      </form> : <p className="empty-row">Add confirmed selling charges in {job.base_currency} before creating an invoice.</p>}
+      {availability.kind === "ready"
+        ? <>
+          {!formOpen && <button className="button button-primary" onClick={openForm}>Create invoice</button>}
+          {formOpen && <form className="inline-form invoice-create-form" onSubmit={(event) => void create(event)}>
+            <fieldset className="charge-picker wide-field"><legend>Choose charges · invoice currency {invoiceCurrency}</legend>
+              {invoiceable.map((charge) => <label key={charge.id} className="checkbox-row">
+                <input type="checkbox" checked={selected.includes(charge.id)} onChange={() => toggleCharge(charge.id)} />
+                <span>{charge.charge_name} · {formatMoney(charge.amount, charge.currency)}</span>
+              </label>)}
+            </fieldset>
+            {selectedCurrencies.size > 1 && <p className="form-message wide-field" role="alert">Invoice charges must all use the same currency.</p>}
+            <label>Due date (optional)<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+            <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? "Saving…" : "Save as draft"}</button>
+            <button className="button button-secondary" type="button" onClick={() => setFormOpen(false)}>Cancel</button>
+          </form>}
+        </>
+        : <p className="empty-row">{availability.message}</p>}
       {message && <p className="form-message" role="status">{message}</p>}
       {job.invoices.length ? <div className="finance-list">{job.invoices.map((invoice) => (
         <InvoiceRow key={invoice.id} invoice={invoice} onChanged={onChanged} />
@@ -729,8 +754,9 @@ function InvoiceRow({ invoice, onChanged }: { invoice: JobDetail["invoices"][num
       {invoice.payments.map((payment) => <div className="payment-item" key={payment.id}><span>Payment · {payment.method} · {formatDateTime(payment.paid_at)}</span><strong>{formatMoney(payment.amount, payment.currency)}</strong></div>)}
       <div className="finance-actions">
         {invoice.status === "draft" && <button className="small-action" disabled={busy} onClick={() => void updateStatus("issue")}>Issue invoice</button>}
-        {invoice.status !== "void" && <button className="small-action danger-action" disabled={busy} onClick={() => void updateStatus("void")}>Void invoice</button>}
+        {invoice.status === "draft" && <button className="small-action danger-action" disabled={busy} onClick={() => void updateStatus("void")}>Void invoice</button>}
         {invoice.status === "issued" && isPositiveDecimal(invoice.balance, moneyPattern) && <button className="small-action" onClick={() => setPaying((value) => !value)}>{paying ? "Cancel payment" : "Record payment"}</button>}
+        {invoice.status === "issued" && <button className="small-action" onClick={() => window.open(`/api/invoices/${encodeURIComponent(invoice.id)}/pdf`, "_blank", "noopener,noreferrer")}>Download PDF</button>}
       </div>
       {paying && <form className="inline-form payment-form" onSubmit={(event) => void pay(event)}>
         <label>Amount<input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={invoice.currency} /></label>

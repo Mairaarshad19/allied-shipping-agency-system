@@ -70,6 +70,14 @@ export interface Party {
   notes: string | null;
 }
 
+export interface InvoiceCompanySettings {
+  invoice_company_name: string;
+  invoice_address: string;
+  invoice_phone: string;
+  invoice_bank_details: string;
+  invoice_footer: string;
+}
+
 export interface JobSummary {
   id: string;
   job_number: string;
@@ -141,7 +149,7 @@ export interface JobDetail {
     id: string; side: "buy" | "sell"; description: string | null; quantity: string;
     unit_amount: string; amount: string; currency: string; tax_amount: string;
     exchange_rate_to_base: string | null; amount_base: string | null; status: string;
-    rate_locked_at: string | null; version: number; charge_code: string; charge_name: string;
+    rate_locked_at: string | null; is_invoiced: boolean; version: number; charge_code: string; charge_name: string;
     party_name: string | null;
   }>;
   profit: {
@@ -271,6 +279,12 @@ export const api = {
   },
   job: (id: string) => request<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
   lookups: () => request<Lookups>("/lookups"),
+  invoiceCompanySettings: () => request<InvoiceCompanySettings>("/settings/invoice-company"),
+  saveInvoiceCompanySettings: (settings: InvoiceCompanySettings) =>
+    request<InvoiceCompanySettings>("/settings/invoice-company", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
   createContainer: (jobId: string, container: { size_type: string; container_number?: string; seal_number?: string; notes?: string }) =>
     request(`/jobs/${encodeURIComponent(jobId)}/containers`, {
       method: "POST",
@@ -334,7 +348,7 @@ export const api = {
     headers: { "Idempotency-Key": `document-forward-${crypto.randomUUID()}` },
     body: JSON.stringify(forward),
   }),
-  createInvoice: (jobId: string, invoice: { charge_ids: string[]; due_date?: string }) =>
+  createInvoice: (jobId: string, invoice: { charge_ids: string[]; due_date?: string; currency?: string }) =>
     request(`/jobs/${encodeURIComponent(jobId)}/invoices`, {
       method: "POST",
       headers: { "Idempotency-Key": `invoice-${crypto.randomUUID()}` },

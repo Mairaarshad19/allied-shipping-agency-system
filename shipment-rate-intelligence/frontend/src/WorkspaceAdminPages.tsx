@@ -1,8 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type Lookups, type Party } from "./api";
+import { api, type InvoiceCompanySettings, type Lookups, type Party } from "./api";
 
 type PartyForm = { name: string; email: string; phone: string; notes: string };
 const emptyPartyForm: PartyForm = { name: "", email: "", phone: "", notes: "" };
+const emptyInvoiceCompanySettings: InvoiceCompanySettings = {
+  invoice_company_name: "",
+  invoice_address: "",
+  invoice_phone: "",
+  invoice_bank_details: "",
+  invoice_footer: "",
+};
 const ratePattern = /^\d+(?:\.\d{1,8})?$/;
 
 export function ClientsPage() {
@@ -132,6 +139,7 @@ export function ClientsPage() {
 
 export function SettingsPage({ role }: { role: "owner" | "staff" }) {
   const [lookups, setLookups] = useState<Lookups | null>(null);
+  const [invoiceCompany, setInvoiceCompany] = useState<InvoiceCompanySettings>(emptyInvoiceCompanySettings);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [quote, setQuote] = useState("");
@@ -145,8 +153,13 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
     let mounted = true;
     setLoading(true);
     setError("");
-    api.lookups()
-      .then((data) => { if (mounted) setLookups(data); })
+    Promise.all([api.lookups(), api.invoiceCompanySettings()])
+      .then(([data, company]) => {
+        if (mounted) {
+          setLookups(data);
+          setInvoiceCompany(company);
+        }
+      })
       .catch((reason: unknown) => {
         if (mounted) setError(reason instanceof Error ? reason.message : "Could not load workspace settings.");
       })
@@ -183,6 +196,22 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
     }
   }
 
+  async function saveInvoiceCompany(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setFormError("");
+    setSuccess("");
+    try {
+      const saved = await api.saveInvoiceCompanySettings(invoiceCompany);
+      setInvoiceCompany(saved);
+      setSuccess("Invoice details saved.");
+    } catch (reason) {
+      setFormError(reason instanceof Error ? reason.message : "Could not save invoice details.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className="page-title-row">
@@ -194,6 +223,19 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
         <section className="panel settings-summary">
           <div><span>Job number prefix</span><strong>{lookups.job_number_prefix || "—"}</strong></div>
           <div><span>Base currency</span><strong>{lookups.base_currency}</strong></div>
+        </section>
+        <section className="panel admin-form-panel">
+          <div className="panel-heading"><div><h2>Invoice details</h2><p>These details appear on downloadable invoice PDFs.</p></div></div>
+          {success && <p className="success-banner" role="status">{success}</p>}
+          <form className="admin-form" onSubmit={(event) => void saveInvoiceCompany(event)}>
+            <label>Company name<input maxLength={500} value={invoiceCompany.invoice_company_name} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_company_name: event.target.value }))} /></label>
+            <label>Phone<input maxLength={500} value={invoiceCompany.invoice_phone} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_phone: event.target.value }))} /></label>
+            <label className="wide-field">Address<textarea maxLength={500} rows={2} value={invoiceCompany.invoice_address} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_address: event.target.value }))} /></label>
+            <label className="wide-field">Bank details<textarea maxLength={500} rows={3} value={invoiceCompany.invoice_bank_details} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_bank_details: event.target.value }))} /></label>
+            <label className="wide-field">Invoice footer<textarea maxLength={500} rows={2} value={invoiceCompany.invoice_footer} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_footer: event.target.value }))} /></label>
+            {formError && <p className="form-error wide-field" role="alert">{formError}</p>}
+            <div className="admin-form-actions wide-field"><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save invoice details"}</button></div>
+          </form>
         </section>
         <section className="panel">
           <div className="panel-heading"><div><h2>Exchange rates</h2><p>Latest known rate per quote currency, relative to {lookups.base_currency}.</p></div></div>

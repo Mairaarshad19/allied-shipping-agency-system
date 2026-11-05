@@ -1,6 +1,6 @@
 import json
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from uuid import UUID
 
@@ -232,6 +232,15 @@ def create_invoice(
             return replay
         if len(body.charge_ids) != len(set(body.charge_ids)):
             raise HTTPException(status_code=422, detail="A selling charge may appear only once.")
+        if connection.execute(
+            """
+            SELECT 1 FROM invoice_lines
+            WHERE org_id = %s AND job_charge_id = ANY(%s::uuid[])
+            LIMIT 1
+            """,
+            (claims.org_id, body.charge_ids),
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="One or more selected sell charges have already been invoiced.")
         job = connection.execute(
             """
             SELECT j.client_id, o.base_currency
@@ -240,12 +249,10 @@ def create_invoice(
             """,
             (claims.org_id, job_id),
         ).fetchone()
-        currency = body.currency or job["base_currency"]
-        if currency != job["base_currency"]:
-            raise HTTPException(status_code=422, detail="Invoices must use the organization's base currency.")
         charges = connection.execute(
             """
-            SELECT id, description, quantity, unit_amount, amount, currency
+            SELECT id, description, quantity, unit_amount, amount, currency,
+                   exchange_rate_to_base, rate_locked_at, amount_base
             FROM job_charges
             WHERE org_id = %s AND job_id = %s AND id = ANY(%s::uuid[])
               AND status = 'confirmed' AND side = 'sell'
@@ -255,8 +262,52 @@ def create_invoice(
         ).fetchall()
         if len(charges) != len(set(body.charge_ids)):
             raise HTTPException(status_code=404, detail="One or more confirmed selling charges were not found.")
-        if any(charge["currency"] != currency for charge in charges):
-            raise HTTPException(status_code=409, detail="Selected charges must use the invoice currency.")
+        currencies = {charge["currency"] for charge in charges}
+        if len(currencies) != 1:
+            raise HTTPException(status_code=422, detail="Invoice charges must all use the same currency.")
+        currency = next(iter(currencies))
+        if body.currency is not None and body.currency != currency:
+            raise HTTPException(status_code=422, detail="Invoice currency must match the selected sell charges.")
+        if currency != job["base_currency"] and any(
+            charge["exchange_rate_to_base"] is None
+            or charge["rate_locked_at"] is None
+            or charge["amount_base"] is None
+            for charge in charges
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Lock an exchange rate for every foreign-currency sell charge before invoicing.",
+            )
+        if currency == job["base_currency"]:
+            invoice_fx_rate = Decimal(1)
+            fx_source = "identity"
+        else:
+            line_amounts = [
+                (charge["quantity"] * charge["unit_amount"]).quantize(
+                    Decimal("0.0001"),
+                    rounding=ROUND_HALF_UP,
+                )
+                for charge in charges
+            ]
+            total_amount = sum(line_amounts, Decimal(0))
+            total_base_amount = sum(
+                (amount * charge["exchange_rate_to_base"]).quantize(
+                    Decimal("0.0001"),
+                    rounding=ROUND_HALF_UP,
+                )
+                for amount, charge in zip(line_amounts, charges)
+            )
+            if total_amount:
+                invoice_fx_rate = (total_base_amount / total_amount).quantize(
+                    Decimal("0.00000001"),
+                    rounding=ROUND_HALF_UP,
+                )
+            else:
+                invoice_fx_rate = (
+                    sum((charge["exchange_rate_to_base"] for charge in charges), Decimal(0))
+                    / len(charges)
+                ).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+            fx_source = "manual"
         snapshot = {
             "job_id": str(job_id),
             "client_id": str(job["client_id"]),
@@ -267,10 +318,10 @@ def create_invoice(
             INSERT INTO invoices
                 (org_id, job_id, invoice_number, status, currency, base_currency, fx_rate, fx_source,
                  fx_locked_at, subtotal, tax_total, total, due_date, snapshot, client_id)
-            VALUES (%s, %s, NULL, 'draft', %s, %s, 1, 'identity', now(), 0, 0, 0, %s, %s, %s)
+            VALUES (%s, %s, NULL, 'draft', %s, %s, %s, %s, now(), 0, 0, 0, %s, %s, %s)
             RETURNING id, invoice_number, status, currency, subtotal, tax_total, total, due_date
             """,
-            (claims.org_id, job_id, currency, job["base_currency"], body.due_date,
+            (claims.org_id, job_id, currency, job["base_currency"], invoice_fx_rate, fx_source, body.due_date,
              json.dumps(snapshot), job["client_id"]),
         ).fetchone()
         for index, charge in enumerate(charges, start=1):

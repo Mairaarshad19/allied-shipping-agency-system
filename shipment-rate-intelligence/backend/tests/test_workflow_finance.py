@@ -304,3 +304,69 @@ def test_documents_finance_reminders_and_proposals_end_to_end() -> None:
             other_api.__exit__(None, None, None)
     finally:
         api.__exit__(None, None, None)
+
+
+def test_confirmed_sell_charge_can_only_be_invoiced_once() -> None:
+    migration_url = os.getenv("DATABASE_MIGRATION_URL")
+    app_url = os.getenv("DATABASE_URL")
+    if not migration_url or not app_url:
+        raise RuntimeError("DATABASE_URL and DATABASE_MIGRATION_URL are required for workflow endpoint tests")
+
+    org_id, user_id, client_id, _, suffix = _create_identity(migration_url, "Invoice once")
+    api = _api_client(app_url, org_id, user_id)
+    try:
+        job_response = api.post(
+            "/jobs",
+            headers={"Idempotency-Key": f"invoice-once-job-{suffix}"},
+            json={"client_id": str(client_id), "direction": "import", "mode": "sea"},
+        )
+        assert job_response.status_code == 201, job_response.text
+        job_id = job_response.json()["id"]
+
+        charge_response = api.post(
+            f"/jobs/{job_id}/charges",
+            headers={"Idempotency-Key": f"invoice-once-charge-{suffix}"},
+            json={
+                "charge_code": "OCEAN_FREIGHT",
+                "side": "sell",
+                "quantity": "1",
+                "unit_amount": "125.00",
+                "currency": "PKR",
+                "status": "estimate",
+            },
+        )
+        assert charge_response.status_code == 201, charge_response.text
+        charge = charge_response.json()
+
+        confirmed = api.patch(
+            f"/charges/{charge['id']}",
+            json={"version": charge["version"], "status": "confirmed"},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        assert confirmed.json()["status"] == "confirmed"
+
+        invoice_response = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"invoice-once-first-{suffix}"},
+            json={"charge_ids": [charge["id"]]},
+        )
+        assert invoice_response.status_code == 201, invoice_response.text
+        assert invoice_response.json()["status"] == "draft"
+
+        issued = api.post(f"/invoices/{invoice_response.json()['id']}/issue", json={})
+        assert issued.status_code == 200, issued.text
+        assert issued.json()["status"] == "issued"
+
+        duplicate = api.post(
+            f"/jobs/{job_id}/invoices",
+            headers={"Idempotency-Key": f"invoice-once-duplicate-{suffix}"},
+            json={"charge_ids": [charge["id"]]},
+        )
+        assert duplicate.status_code == 409
+        assert duplicate.json()["detail"] == "One or more selected sell charges have already been invoiced."
+
+        job = api.get(f"/jobs/{job_id}")
+        assert job.status_code == 200, job.text
+        assert next(item for item in job.json()["charges"] if item["id"] == charge["id"])["is_invoiced"] is True
+    finally:
+        api.__exit__(None, None, None)

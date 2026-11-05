@@ -1,5 +1,11 @@
 # Phase Log
 
+## Phase 4, Steps 2-3
+
+- Added invoice company settings and issued-invoice PDF download on the job page.
+- Added charge confirmation, invoice eligibility messaging, one-time charge invoicing, and single-currency invoices with locked FX conversion.
+- Added backend and Vitest coverage for charge confirmation, duplicate invoices, foreign-currency PDF totals, mixed currencies, and missing locked rates.
+
 ## Phase 2B, Step 0
 
 - Added authenticated `/auth/me`, tenant-scoped party search/create/update, duplicate-name conflicts, and `/lookups`.
@@ -39,7 +45,12 @@
 - Added job documents and metadata versions/forwarding, invoice creation and payment recording, supplier bills and payments, reminder actions, and read-only job history.
 - Verified with `npm run build`: TypeScript check passed and Vite built 34 modules.
 
-## Phase 2B, Step 5
+## Phase 4, Step 2
+
+- Added tenant-scoped invoice company settings, settings UI, and issued-invoice PDF download action.
+- Invoice PDFs now use saved company details and retain the locked-rate PKR equivalent for foreign-currency invoices.
+
+# Phase 2B, Step 5
 
 - Replaced the Clients and Settings placeholders with client list/add/edit and read-only organization prefix/base currency plus exchange rates and owner-only manual rate entry.
 - Added responsive empty states, mobile layout, and three Vitest checks for API error handling and decimal-string money formatting.

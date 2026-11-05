@@ -1,5 +1,16 @@
 # Changelog
 
+## Phase 4, Step 3
+
+- Added charge confirmation and invoice eligibility feedback, preventing confirmed sell charges from being invoiced twice.
+- Enabled single-currency foreign invoices using each charge's locked exchange rate for the saved invoice FX equivalent.
+- Added USD invoice PDF coverage and clear validation for mixed currencies and unlocked rates.
+
+## Phase 4, Step 2
+
+- Added tenant-scoped invoice company settings and connected them to the generated invoice PDF.
+- Added settings form and an issued-invoice PDF download button on job pages.
+
 ## Phase 2B, Step 4b
 
 - Added document versioning/forwarding, invoice creation and payments, supplier bills and payments, reminder actions, and read-only job history to the job page.

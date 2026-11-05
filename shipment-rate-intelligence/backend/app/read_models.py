@@ -316,7 +316,11 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
         SELECT c.id, c.side, c.description, c.quantity, c.unit_amount, c.amount, c.currency,
                c.tax_amount, c.exchange_rate_to_base, c.amount_base, c.status,
                c.rate_locked_at, c.version, ct.code AS charge_code, ct.name AS charge_name,
-               p.name AS party_name
+               p.name AS party_name,
+               EXISTS (
+                   SELECT 1 FROM invoice_lines l
+                   WHERE l.org_id = c.org_id AND l.job_charge_id = c.id
+               ) AS is_invoiced
         FROM job_charges c
         JOIN charge_types ct ON ct.org_id = c.org_id AND ct.id = c.charge_type_id
         LEFT JOIN parties p ON p.org_id = c.org_id AND p.id = c.party_id
