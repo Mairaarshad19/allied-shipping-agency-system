@@ -305,12 +305,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     from .invoices_pdf import router as invoices_pdf_router
     from .invoice_company_routes import router as invoice_company_router
+    from .files.routes import router as files_router
 
     app.include_router(write_router)
     app.include_router(workflow_finance_router)
     app.include_router(parties_router)
     app.include_router(invoices_pdf_router)
     app.include_router(invoice_company_router)
+    app.include_router(files_router)
     return app
 
 
