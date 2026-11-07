@@ -1,5 +1,0 @@
-BEGIN;
-
-ALTER TABLE parties ADD COLUMN IF NOT EXISTS notes text;
-
-COMMIT;
