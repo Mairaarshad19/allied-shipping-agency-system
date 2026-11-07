@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
+.pytest_cache/
+storage/
+*.log
+.DS_Store
+test-db-output.txt
+test-output.txt
+backup-*.sql
+emails.txt
