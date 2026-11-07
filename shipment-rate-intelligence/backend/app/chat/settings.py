@@ -2,12 +2,21 @@
 import os
 
 DEFAULT_PROVIDER = "fake"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
 
 def chat_provider_name() -> str:
-    """CHAT_PROVIDER=fake by default. An empty value or 'none' means chat is off."""
-    value = os.getenv("CHAT_PROVIDER")
+    """Prefer CHAT_PROVIDER; LLM_PROVIDER supports the existing deployment config."""
+    value = os.getenv("CHAT_PROVIDER", os.getenv("LLM_PROVIDER"))
     if value is None:
         return DEFAULT_PROVIDER
     value = value.strip().lower()
     return "" if value == "none" else value
+
+
+def gemini_api_key() -> str:
+    return os.getenv("LLM_API_KEY", "").strip()
+
+
+def gemini_model() -> str:
+    return os.getenv("LLM_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL

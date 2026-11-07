@@ -3,6 +3,21 @@ export interface CurrentUser {
   role: "owner" | "staff";
 }
 
+export interface ChatProposal {
+  id: string;
+  action_type: string;
+  summary: string;
+  status: "pending" | "confirmed" | "rejected";
+}
+
+export interface ChatMessageResponse {
+  status: "question" | "proposal" | "refused" | "not_supported" | "unavailable" | "not_set_up";
+  reply: string;
+  session_id: string | null;
+  job: { id: string; job_number: string; open_reminders: string[]; missing_documents: string[] } | null;
+  proposal: ChatProposal | null;
+}
+
 export interface Reminder {
   id: string;
   job_id: string;
@@ -269,6 +284,20 @@ export const api = {
     }),
   me: () => request<CurrentUser>("/auth/me"),
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+  chatMessage: (text: string, sessionId?: string) =>
+    request<ChatMessageResponse>("/chat/message", {
+      method: "POST",
+      body: JSON.stringify({ text, session_id: sessionId }),
+    }),
+  confirmChatProposal: (proposalId: string) =>
+    request<{ id: string; status: string; result: unknown }>(`/chat/proposals/${encodeURIComponent(proposalId)}/confirm`, {
+      method: "POST",
+    }),
+  rejectChatProposal: (proposalId: string) =>
+    request<{ id: string; status: string }>(`/chat/proposals/${encodeURIComponent(proposalId)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: "Rejected from the chat assistant." }),
+    }),
   dashboard: () => request<Dashboard>("/dashboard"),
   jobs: (params: { q?: string; status?: string; financial_status?: string; offset: number }) => {
     const query = new URLSearchParams({ limit: "20", offset: String(params.offset) });

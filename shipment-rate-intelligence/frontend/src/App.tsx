@@ -9,6 +9,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
+import ChatPage from "./ChatPage";
 import JobPage from "./JobPage";
 import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
 import { formatMoney } from "./money";
@@ -86,6 +87,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
+          <Route path="/assistant" element={<ChatPage />} />
           <Route path="/clients" element={<ClientsPage />} />
           <Route path="/settings" element={<SettingsPage role={user?.role ?? "staff"} />} />
         </Route>
@@ -188,6 +190,7 @@ function WorkspaceLayout() {
         <nav className="navigation" aria-label="Main navigation">
           <NavItem to="/dashboard" marker="D">Dashboard</NavItem>
           <NavItem to="/jobs" marker="J">Jobs</NavItem>
+          <NavItem to="/assistant" marker="A">Assistant</NavItem>
           <NavItem to="/clients" marker="C">Clients</NavItem>
           <NavItem to="/settings" marker="S">Settings</NavItem>
         </nav>

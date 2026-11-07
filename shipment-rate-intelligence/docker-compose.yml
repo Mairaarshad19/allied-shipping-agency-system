@@ -26,6 +26,9 @@ services:
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-900}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
     ports: ["127.0.0.1:8001:8000"]
     volumes:
       - ./backend:/app/backend

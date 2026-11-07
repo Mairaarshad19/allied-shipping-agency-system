@@ -41,12 +41,22 @@ explorer.exe http://localhost:8001/docs
 
 `SESSION_SECRET` in `.env.example` is a placeholder and is rejected at startup. `COOKIE_SECURE=false` is for localhost only; use `true` behind HTTPS. Set `CORS_ORIGINS` to the frontend origin, not the API URL.
 
+## Gemini assistant
+
+The authenticated workspace includes an Assistant page. Set `LLM_PROVIDER=gemini` and add a Google AI Studio API key to `LLM_API_KEY` in `.env`; `LLM_MODEL` defaults to `gemini-2.5-flash`. Restart the backend after changing these values:
+
+```bash
+docker compose up -d --build backend
+```
+
+The key is only used by the backend. Chat messages and limited job context are sent to Google Gemini; do not include sensitive information unless your organization's Gemini usage terms allow it. The assistant can only propose supported changes, and a user must explicitly confirm a proposal before it is saved. Without an API key the assistant reports that it is not configured; frontend and backend features unrelated to chat continue to work.
+
 ## Frontend
 
 Node.js 20 or newer is required. With the API running as above, start the React development server from Git Bash:
 
 ```bash
-cd shipment-rate-intelligence/frontend
+cd frontend
 npm ci
 npm run dev
 ```
