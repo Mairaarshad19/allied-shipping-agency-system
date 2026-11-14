@@ -47,6 +47,9 @@ def test_gemini_provider_sends_structured_request_and_parses_proposal(monkeypatc
     assert captured["headers"] == {"x-goog-api-key": "test-api-key"}
     request_body = captured["body"]
     assert request_body["generationConfig"]["responseMimeType"] == "application/json"
+    action_type_enum = request_body["generationConfig"]["responseSchema"]["properties"]["action_type"]["enum"]
+    assert "none" in action_type_enum
+    assert "" not in action_type_enum
     assert request_body["contents"][-1] == {
         "role": "user",
         "parts": [{"text": "The container reached port at 2:30pm."}],

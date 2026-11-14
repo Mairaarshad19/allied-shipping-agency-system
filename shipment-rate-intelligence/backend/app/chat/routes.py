@@ -153,6 +153,10 @@ def chat_message(body: ChatMessageIn, request: Request):
             else:
                 return answer("question", f"I could not find a job for \"{result.job_query}\". Please check it and try again.")
         if job is None:
+            # System/how-to answers and polite unknown-topic replies do not need a shipment.
+            # Preserve the model's answer instead of forcing every conversation to start with a job.
+            if result.kind == "question" and result.question:
+                return answer("question", result.question.strip())
             return answer("question", ASK_JOB)
 
         if result.kind == "question":

@@ -24,11 +24,11 @@ The system keeps shipment operations and finance in one workspace. PostgreSQL st
 
 ## How the chatbot works
 
-The assistant uses the Gemini API configured on the backend. The backend sends the recent conversation and only the selected job context needed for the request. It does not receive a database connection or permission to write directly.
+The assistant uses the Gemini API configured on the backend. The backend sends a short system reference describing the actual screens, workflows, status meanings, and assistant limits, plus recent conversation and only the selected job context needed for a shipment request. This lets it answer system/how-to questions without a selected job. It does not receive a database connection or permission to write directly.
 
-1. Tell it a job number, booking ID, container number, or client name, and describe one clear update. English and Roman Urdu messages are accepted by the language model.
+1. Ask a system question directly (for example, “What does New status mean?”), or tell it a job number, booking ID, container number, or client name and describe one clear update. English and Roman Urdu messages are accepted by the language model.
 2. If the job or a required date, time, event, container, or amount is unclear, it should ask a follow-up question. Give an exact local date and time for historical events; the organization timezone is Asia/Karachi.
-3. For a supported update, it displays a plain-language proposal. **Confirm & save** applies it through the normal database function and audit trail; **Reject** records the rejection and leaves shipment data unchanged.
+3. For a supported update, it displays a plain-language proposal. **Confirm & save** applies it through the normal database function and audit trail; **Reject** records the rejection and leaves shipment data unchanged. A confused or unsupported request should receive a conversational clarification or explanation in chat. Gemini setup/provider failures are shown as a separate frontend alert and do not change shipment data.
 
 Current confirm-and-save actions are: add an event, set a voyage ETA, add a container, set a container number, and add a job reference. The assistant may recognize a charge, payment, or note request, but those actions are not currently enabled for saving. Use the job page for those changes.
 

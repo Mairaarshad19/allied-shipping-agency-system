@@ -141,10 +141,13 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .table-wrap th, .table-wrap td { padding: 11px 9px; border-bottom: 1px solid #eff1f4; }
 .table-wrap tbody tr:last-child td { border-bottom: 0; }
 .table-job-link { color: #2873c8; font-weight: 700; }
-.status-badge { display: inline-flex; padding: 4px 7px; border-radius: 10px; background: #eff3f8; color: #68778d; font-size: 8px; text-transform: capitalize; white-space: nowrap; }
-.status-in_transit, .status-booked { background: #edf5ff; color: #3172bc; }
-.status-arrived, .status-delivered, .status-closed { background: #eaf6ef; color: #37805d; }
-.status-cancelled { background: #fff0ef; color: #b9504a; }
+.status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid #e2e9f1; border-radius: 999px; background: #f4f6f9; color: #5d6c80; font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.status-badge svg { flex: 0 0 auto; }
+.status-new { border-color: #cfe4ff; background: #edf6ff; color: #2369b1; }
+.status-in_transit, .status-booked { border-color: #d6e8fc; background: #edf5ff; color: #3172bc; }
+.status-arrived, .status-delivered, .status-closed, .status-paid, .status-confirmed, .status-approved, .status-final { border-color: #d5ecdf; background: #eaf6ef; color: #37805d; }
+.status-cancelled, .status-overdue, .status-void { border-color: #f5d8d5; background: #fff0ef; color: #b9504a; }
+.status-partly_paid, .status-issued { border-color: #f2e3bd; background: #fff8e8; color: #916d20; }
 .profit-warning { display: inline-flex; padding: 4px 7px; border-radius: 9px; background: #fff5df; color: #98701e; font-size: 9px; white-space: nowrap; }
 .empty-state { display: flex; flex-direction: column; align-items: center; padding: 23px 12px 20px; text-align: center; }
 .empty-state > span[aria-hidden="true"] { width: 28px; height: 28px; display: grid; place-items: center; margin-bottom: 7px; border-radius: 8px; background: #f0f4f9; color: #8297b2; }
@@ -312,7 +315,8 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .chat-welcome strong { color: #263b55; font-size: 19px; letter-spacing: -.25px; }
 .chat-examples { display: grid; justify-items: stretch; gap: 7px; width: 100%; margin-top: 4px; padding: 13px; border: 1px solid #e9eff6; border-radius: 11px; background: #fff; text-align: left; }
 .chat-examples > span { color: #7b8aa0; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
-.chat-examples p { margin: 0; padding: 8px 10px; border-radius: 7px; background: #f6f9fd; color: #50647d; font-size: 11px; }
+.chat-examples button { padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; background: #f6f9fd; color: #50647d; font: inherit; font-size: 11px; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.chat-examples button:hover, .chat-examples button:focus-visible { border-color: #b8d4f2; background: #eef6ff; color: #2369b1; outline: none; }
 .chat-turn { display: flex; }
 .chat-turn-user { justify-content: flex-end; }
 .chat-bubble { max-width: min(78%, 620px); padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: #435169; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; box-shadow: 0 4px 14px #15324b08; }
@@ -328,7 +332,10 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .chat-proposal-actions .button { min-height: 31px; font-size: 10px; }
 .chat-thinking { display: flex; align-items: center; gap: 8px; color: #8793a5; font-size: 10px; }
 .chat-thinking .spinner { width: 14px; height: 14px; }
-.chat-error { padding: 0 18px; }
+.chat-error { display: flex; align-items: flex-start; gap: 10px; margin: 0 18px 12px; padding: 12px 14px; border: 1px solid #f1d9b3; border-radius: 11px; background: #fff9ed; color: #805c23; }
+.chat-error-icon { display: grid; flex: 0 0 auto; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: #fff0d2; color: #a16f18; }
+.chat-error strong { display: block; margin: 1px 0 3px; color: #72501b; font-size: 11px; }
+.chat-error p { margin: 0; font-size: 10px; line-height: 1.5; }
 .chat-composer { display: flex; align-items: flex-end; gap: 10px; padding: 15px 17px; border-top: 1px solid var(--line); background: #fff; }
 .chat-composer textarea { flex: 1; min-width: 0; min-height: 48px; resize: vertical; padding: 12px 13px; border: 1px solid #d7e1ec; border-radius: 10px; color: #37455b; font: inherit; font-size: 12px; }
 .chat-composer textarea::placeholder { color: #9aa8b9; }

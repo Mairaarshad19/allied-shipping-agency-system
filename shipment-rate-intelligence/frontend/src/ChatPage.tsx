@@ -40,7 +40,9 @@ export default function ChatPage() {
       }]);
     } catch (reason) {
       setError(reason instanceof ApiError && reason.status === 503
-        ? "The AI provider rejected the request. Nothing was applied to the shipment. Check that LLM_API_KEY is valid, Gemini API access is enabled for it, and LLM_MODEL names an available model; then restart the backend."
+        ? reason.message === "Chat is not set up."
+          ? "Chat is not configured yet. Ask the system owner to add a valid Gemini API key and model to the backend settings. No shipment changes were made."
+          : "The assistant could not reach Gemini. Check that the backend API key is valid, Gemini access is enabled, and the configured model is available. No shipment changes were made."
         : reason instanceof Error ? reason.message : "The assistant could not respond.");
     } finally {
       setBusy(false);
@@ -77,7 +79,7 @@ export default function ChatPage() {
           <span className="assistant-heading-icon"><Icon name="sparkles" size={21} /></span>
           <div><p className="eyebrow">OPERATIONS</p>
             <h1>Shipping assistant</h1>
-            <p className="intro-copy">Find a job or prepare an update in English or Roman Urdu.</p></div>
+            <p className="intro-copy">Ask about the system, check a shipment, or prepare an update in English or Roman Urdu.</p></div>
         </div>
         <button className="button button-secondary new-chat-button" type="button" onClick={startNewChat}><Icon name="plus" size={17} />New conversation</button>
       </div>
@@ -89,9 +91,13 @@ export default function ChatPage() {
           {turns.length === 0 && (
             <div className="chat-welcome">
               <BrandMark size={54} />
-              <strong>What happened to a shipment?</strong>
-              <span>Tell me which job and what changed. I’ll check the details and ask before anything is saved.</span>
-              <div className="chat-examples"><span>Try an example</span><p>“ASA-2026-0001 reached port on 2026-11-14 at 14:30.”</p><p>“Container MSKU1234567 is assigned to ASA-2026-0001.”</p></div>
+              <strong>How can I help?</strong>
+              <span>Ask how a feature works, get help with a shipment, or describe an update. I’ll explain unclear details and ask before saving changes.</span>
+              <div className="chat-examples"><span>Try asking</span>
+                <button type="button" onClick={() => setMessage("What does the New job status mean?")}>What does the New job status mean?</button>
+                <button type="button" onClick={() => setMessage("How do I record a shipment event?")}>How do I record a shipment event?</button>
+                <button type="button" onClick={() => setMessage("ASA-2026-0001 reached port on 2026-11-14 at 14:30.")}>Prepare a shipment event for review</button>
+              </div>
             </div>
           )}
           {turns.map((turn) => (
@@ -134,14 +140,17 @@ export default function ChatPage() {
           ))}
           {busy && <div className="chat-thinking" role="status"><span className="spinner" />Checking the job and preparing a safe reply…</div>}
         </div>
-        {error && <p className="form-error chat-error" role="alert">{error}</p>}
+        {error && <div className="chat-error" role="alert">
+          <span className="chat-error-icon"><Icon name="sparkles" size={17} /></span>
+          <div><strong>Assistant unavailable</strong><p>{error}</p></div>
+        </div>}
         <form className="chat-composer" onSubmit={(event) => void submit(event)}>
           <label className="sr-only" htmlFor="assistant-message">Message the shipping assistant</label>
           <textarea
             id="assistant-message"
             rows={2}
             maxLength={2000}
-            placeholder="Write a message…"
+            placeholder="Ask about the system or describe a shipment update…"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             disabled={busy}

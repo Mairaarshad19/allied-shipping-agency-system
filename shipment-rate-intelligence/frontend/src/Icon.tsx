@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export type IconName = "dashboard" | "jobs" | "assistant" | "reports" | "clients" | "settings" | "logout" | "ship" | "send" | "sparkles" | "file" | "check" | "plus";
+export type IconName = "dashboard" | "jobs" | "assistant" | "reports" | "clients" | "settings" | "logout" | "ship" | "send" | "sparkles" | "file" | "check" | "plus" | "clock" | "x";
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="5" rx="1.5" /><rect x="13.5" y="11.5" width="7" height="9" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /></>,
@@ -16,6 +16,8 @@ const paths: Record<IconName, React.ReactNode> = {
   file: <><path d="M6 3.5h8l4 4V20H6z" /><path d="M14 3.5V8h4M9 12h6m-6 3.5h6" /></>,
   check: <path d="m5 12.5 4.2 4L19 7" />,
   plus: <><path d="M12 5v14M5 12h14" /></>,
+  clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></>,
+  x: <><path d="m6 6 12 12M18 6 6 18" /></>,
 };
 
 export function Icon({ name, size = 20, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number }) {
