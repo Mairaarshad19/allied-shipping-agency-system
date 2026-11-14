@@ -148,6 +148,18 @@ class GeminiProvider:
             body = response.json()
             text = body["candidates"][0]["content"]["parts"][0]["text"]
             result = json.loads(text)
+        except httpx.HTTPStatusError as exc:
+            detail = ""
+            try:
+                error_body = exc.response.json()
+                detail = str(error_body.get("error", {}).get("message", ""))
+            except (ValueError, AttributeError):
+                pass
+            if self._api_key:
+                detail = detail.replace(self._api_key, "[redacted]")
+            detail = detail[:300]
+            suffix = f": {detail}" if detail else ""
+            raise ProviderError(f"Gemini rejected the request with HTTP {exc.response.status_code}{suffix}") from exc
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("Gemini did not return a usable response") from exc
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { api, type ChatProposal } from "./api";
+import { ApiError, api, type ChatProposal } from "./api";
+import { BrandMark, Icon } from "./Icon";
 
 type ChatTurn = {
   id: string;
@@ -38,7 +39,9 @@ export default function ChatPage() {
         proposal: response.proposal ?? undefined,
       }]);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The assistant could not respond.");
+      setError(reason instanceof ApiError && reason.status === 503
+        ? "The AI provider rejected the request. Nothing was applied to the shipment. Check that LLM_API_KEY is valid, Gemini API access is enabled for it, and LLM_MODEL names an available model; then restart the backend."
+        : reason instanceof Error ? reason.message : "The assistant could not respond.");
     } finally {
       setBusy(false);
     }
@@ -69,24 +72,26 @@ export default function ChatPage() {
 
   return (
     <>
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">OPERATIONS</p>
-          <h1>Shipping assistant</h1>
-          <p className="intro-copy">Ask about a job or describe an update in plain language.</p>
+      <div className="page-title-row assistant-page-title">
+        <div className="assistant-heading">
+          <span className="assistant-heading-icon"><Icon name="sparkles" size={21} /></span>
+          <div><p className="eyebrow">OPERATIONS</p>
+            <h1>Shipping assistant</h1>
+            <p className="intro-copy">Find a job or prepare an update in English or Roman Urdu.</p></div>
         </div>
-        <button className="button button-secondary" type="button" onClick={startNewChat}>New conversation</button>
+        <button className="button button-secondary new-chat-button" type="button" onClick={startNewChat}><Icon name="plus" size={17} />New conversation</button>
       </div>
       <section className="panel chat-panel" aria-label="Shipping assistant conversation">
         <div className="chat-safety-note">
-          Suggestions are not saved until you review and confirm them. Include a job number, booking ID, container number, or client name.
+          <Icon name="file" size={17} /><span>Nothing changes in a shipment until you review and confirm a proposal. Include a job number, booking ID, container number, or client name.</span>
         </div>
         <div className="chat-transcript" aria-live="polite">
           {turns.length === 0 && (
             <div className="chat-welcome">
-              <span className="brand-mark" aria-hidden="true">A</span>
-              <strong>How can I help with a shipment?</strong>
-              <span>For example: “For job ASA-IMP-2026-001, the container reached port yesterday at 2pm.”</span>
+              <BrandMark size={54} />
+              <strong>What happened to a shipment?</strong>
+              <span>Tell me which job and what changed. I’ll check the details and ask before anything is saved.</span>
+              <div className="chat-examples"><span>Try an example</span><p>“ASA-2026-0001 reached port on 2026-11-14 at 14:30.”</p><p>“Container MSKU1234567 is assigned to ASA-2026-0001.”</p></div>
             </div>
           )}
           {turns.map((turn) => (
@@ -127,7 +132,7 @@ export default function ChatPage() {
               </div>
             </article>
           ))}
-          {busy && <div className="chat-thinking" role="status"><span className="spinner" />Thinking…</div>}
+          {busy && <div className="chat-thinking" role="status"><span className="spinner" />Checking the job and preparing a safe reply…</div>}
         </div>
         {error && <p className="form-error chat-error" role="alert">{error}</p>}
         <form className="chat-composer" onSubmit={(event) => void submit(event)}>
@@ -141,8 +146,8 @@ export default function ChatPage() {
             onChange={(event) => setMessage(event.target.value)}
             disabled={busy}
           />
-          <button className="button button-primary" type="submit" disabled={busy || !message.trim()}>
-            {busy ? "Sending…" : "Send"}
+          <button className="button button-primary send-button" type="submit" disabled={busy || !message.trim()}>
+            {busy ? "Sending…" : <>Send <Icon name="send" size={16} /></>}
           </button>
         </form>
       </section>

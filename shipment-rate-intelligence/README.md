@@ -1,5 +1,7 @@
 # Shipment Lifecycle and Rate Intelligence System
 
+See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) for the system workflow, chatbot behavior and setup, and Windows run steps.
+
 FastAPI + PostgreSQL 16 shipment operations and finance API. The API is available on `127.0.0.1:8001`; Docker exposes the database and Redis only on localhost.
 
 ## Start from Git Bash
