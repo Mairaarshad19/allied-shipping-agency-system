@@ -501,11 +501,7 @@ function DocumentRow({ document, missing, onChanged }: {
   document: JobDetail["documents"][number]; missing: boolean; onChanged: () => void;
 }) {
   const [addingVersion, setAddingVersion] = useState(false);
-  const [filename, setFilename] = useState("");
-  const [mime, setMime] = useState("application/pdf");
-  const [size, setSize] = useState("");
-  const [sha256, setSha256] = useState("");
-  const [storageKey, setStorageKey] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<"draft" | "sent_for_review" | "approved" | "final">("draft");
   const [notes, setNotes] = useState("");
   const [forwardVersion, setForwardVersion] = useState("");
@@ -517,26 +513,16 @@ function DocumentRow({ document, missing, onChanged }: {
 
   async function saveVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!/^\d+$/.test(size)) {
-      setMessage("Enter the file size as a whole number of bytes.");
-      return;
-    }
-    if (!/^[a-fA-F0-9]{64}$/.test(sha256)) {
-      setMessage("Enter the file's 64-character SHA-256 checksum.");
+    if (!file) {
+      setMessage("Choose a PDF, JPEG, or PNG file to upload.");
       return;
     }
     setBusy(true);
     setMessage("");
     try {
-      await api.createDocumentVersion(document.id, {
-        filename: filename.trim(), mime: mime.trim(), size_bytes: parseInteger(size), sha256,
-        storage_key: storageKey.trim(), status, notes: notes.trim() || undefined,
-      });
+      await api.uploadDocument(document.id, file, status, notes.trim() || undefined);
       setAddingVersion(false);
-      setFilename("");
-      setSize("");
-      setSha256("");
-      setStorageKey("");
+      setFile(null);
       setNotes("");
       setMessage("Version saved.");
       onChanged();
@@ -579,7 +565,7 @@ function DocumentRow({ document, missing, onChanged }: {
       </div>
       {versions.length ? <ol className="version-list">{versions.map((version) => (
         <li key={version.id}>
-          <div className="version-top"><strong>Version {version.version_no}: {version.filename}</strong><StatusBadge status={version.status} /></div>
+          <div className="version-top"><strong>Version {version.version_no}: {version.filename}</strong><StatusBadge status={version.status} /><button className="small-action" type="button" onClick={() => void api.downloadDocument(version.id).then(blob => { const url = URL.createObjectURL(blob); const link = globalThis.document.createElement("a"); link.href = url; link.download = version.filename; link.click(); URL.revokeObjectURL(url); }).catch(reason => setMessage(reason instanceof Error ? reason.message : "Could not download file."))}>Download</button></div>
           <span>{version.mime} · {version.size_bytes.toLocaleString("en")} bytes · {formatDateTime(version.created_at)}</span>
           <span className="checksum">{version.sha256}</span>
           {(version.forwards ?? []).map((forwardRecord) => <span key={forwardRecord.id} className="forward-record">Forwarded by {forwardRecord.channel} to {forwardRecord.to_contact ?? "contact"} · {formatDateTime(forwardRecord.forwarded_at)}</span>)}
@@ -589,17 +575,13 @@ function DocumentRow({ document, missing, onChanged }: {
         <button className="small-action" onClick={() => setAddingVersion((value) => !value)}>{addingVersion ? "Cancel version" : "Add version / mark final"}</button>
       </div>
       {addingVersion && <form className="inline-form document-form" onSubmit={(event) => void saveVersion(event)}>
-        <label>Filename<input required maxLength={500} value={filename} onChange={(event) => setFilename(event.target.value)} /></label>
-        <label>MIME type<input required maxLength={200} value={mime} onChange={(event) => setMime(event.target.value)} /></label>
-        <label>Size in bytes<input required inputMode="numeric" value={size} onChange={(event) => setSize(event.target.value)} /></label>
+        <label className="wide-field">File (PDF, JPEG or PNG; maximum 20 MB)<input required type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label>
         <label>Version status<select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
           <option value="draft">Draft</option><option value="sent_for_review">Sent for review</option><option value="approved">Approved</option><option value="final">Final</option>
         </select></label>
-        <label className="wide-field">SHA-256 checksum<input required minLength={64} maxLength={64} value={sha256} onChange={(event) => setSha256(event.target.value)} /></label>
-        <label className="wide-field">Storage key<input required maxLength={1000} value={storageKey} onChange={(event) => setStorageKey(event.target.value)} /></label>
         <label className="wide-field">Notes (optional)<input maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
-        <p className="form-message wide-field">Enter metadata for a file already stored in your configured file store. This form does not upload file bytes.</p>
-        <button className="button button-primary wide-field" disabled={busy}>{busy ? "Saving…" : "Save version"}</button>
+        <p className="form-message wide-field">Files are stored privately on the server. SHA-256 is calculated automatically.</p>
+        <button className="button button-primary wide-field" disabled={busy || !file}>{busy ? "Uploading…" : "Upload document"}</button>
       </form>}
       {versions.length > 0 && <form className="inline-form forward-form" onSubmit={(event) => void forward(event)}>
         <label>Version to forward<select required value={forwardVersion} onChange={(event) => setForwardVersion(event.target.value)}>
@@ -980,12 +962,6 @@ function formatDate(value: string) {
 
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
-
-function parseInteger(value: string): number {
-  const result = Number(value);
-  if (!Number.isSafeInteger(result)) throw new Error("File size must be a safe whole number of bytes.");
-  return result;
 }
 
 function isPositiveDecimal(value: string, pattern: RegExp): boolean {

@@ -13,6 +13,10 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 
 ## Done
 
+- Owner reports: date-filtered margin table and CSV, complete/incomplete profit totals, client ranking, charge amount movement by client/lane, arrival timing against ETA, and current receivable/payable balances.
+- Document bytes: authenticated tenant-scoped PDF/JPEG/PNG upload and download, with a 20 MB cap, signature checks and server-calculated SHA-256. Local files live in `storage/` and need to be backed up with PostgreSQL.
+- Added a workspace-owner provisioning script for the second full-access member; login duration defaults to the brief's 12 hours.
+
 - Phase 4 Steps 2-3: invoice-company settings and PDF data, issued-invoice download, charge confirmation and eligibility flow, one-time sell-charge invoicing, and locked-rate single-currency foreign invoices.
 - Phase 2B Step 0: `/auth/me`, parties and lookups APIs, migration 0009, all-active-organization reminder evaluation, reminder-derived next actions, owner-only manual FX, and new API integration tests.
 - Phase 2B Step 1: pinned React + TypeScript + Vite frontend, cookie-session login, `/auth/me` restoration, responsive authenticated shell, and same-origin Vite API proxy.
@@ -32,6 +36,9 @@ Phase 1R migrations `0001`-`0008` and Phase 2A backend Steps 1-5 are implemented
 ## Remaining
 
 - Guided milestone recording, deterministic fallback/date handling, and chat token/message budgets remain unfinished roadmap items.
+- Chat proposal validation recognizes `add_charge`, `record_payment`, and `add_note`, but the database confirmation function currently applies only event, ETA, container, and reference actions. Those unsupported actions must remain unconfirmed until their audited write paths are added.
+- Report period filters use job creation date; balance totals represent current outstanding balances. Analytics are read from operational finance views rather than a separately refreshed warehouse.
+- Production deployment, dependency advisory review, load testing, and a restore drill are still outstanding. Do not treat the local setup as production-ready.
 - Review remaining pilot decisions in `docs/DECISIONS.md` before production rollout.
 
 ## Validation

@@ -47,6 +47,20 @@ a { color: inherit; text-decoration: none; }
 .user-name { color: #435169; font-size: 11px; font-weight: 600; }
 .role-badge { padding: 4px 7px; border-radius: 9px; background: #f0f3f7; color: #758196; font-size: 9px; text-transform: capitalize; }
 .page-content { max-width: 1320px; margin: 0 auto; padding: 34px 32px; }
+.report-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 18px 0; padding: 15px; }
+.report-filters label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.report-filters input { min-height: 36px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; color: #35445a; }
+.report-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metric-card { display: grid; gap: 9px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+.metric-card span { color: var(--muted); font-size: 10px; }
+.metric-card strong { color: #21334c; font-size: 21px; }
+.report-table { margin: 15px 0; padding: 17px; }
+.report-table h2 { margin: 0 0 12px; font-size: 15px; }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { width: 100%; border-collapse: collapse; font-size: 10px; white-space: nowrap; }
+.table-scroll th, .table-scroll td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.table-scroll th { color: #76849a; font-weight: 600; }
+.report-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .page-heading { min-height: 180px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .page-heading .eyebrow { margin: 0 0 8px; }
 h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
@@ -318,6 +332,7 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
   .role-badge { display: none; }
   .page-content { padding: 20px 13px; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .report-columns { grid-template-columns: 1fr; }
   .dashboard-columns { grid-template-columns: minmax(0, 1fr); }
   .metric-card { min-height: 108px; padding: 12px; }
   .metric-value { font-size: 18px; }
