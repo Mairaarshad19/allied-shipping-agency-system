@@ -42,8 +42,10 @@ export default function ChatPage() {
       setError(reason instanceof ApiError && reason.status === 503
         ? reason.message === "Chat is not set up."
           ? "Chat is not configured yet. Ask the system owner to add a valid Gemini API key and model to the backend settings. No shipment changes were made."
-          : "The assistant could not reach Gemini. Check that the backend API key is valid, Gemini access is enabled, and the configured model is available. No shipment changes were made."
+          : reason.message
         : reason instanceof Error ? reason.message : "The assistant could not respond.");
+      // Keep the unsent message in the composer so the user can retry after a temporary outage.
+      setMessage(text);
     } finally {
       setBusy(false);
     }

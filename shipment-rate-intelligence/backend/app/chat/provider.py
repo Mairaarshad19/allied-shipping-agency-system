@@ -36,6 +36,11 @@ Allied Shipping Agency System reference:
 class ProviderError(Exception):
     """The provider failed or is unavailable."""
 
+    def __init__(self, message: str, *, http_status: int | None = None, transient: bool = False) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.transient = transient
+
 
 @dataclass(frozen=True)
 class ProviderMessage:
@@ -162,7 +167,6 @@ class GeminiProvider:
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseSchema": schema,
-                "temperature": 0.1,
                 "maxOutputTokens": 512,
             },
         }
@@ -189,7 +193,14 @@ class GeminiProvider:
                 detail = detail.replace(self._api_key, "[redacted]")
             detail = detail[:300]
             suffix = f": {detail}" if detail else ""
-            raise ProviderError(f"Gemini rejected the request with HTTP {exc.response.status_code}{suffix}") from exc
+            status = exc.response.status_code
+            raise ProviderError(
+                f"Gemini rejected the request with HTTP {status}{suffix}",
+                http_status=status,
+                transient=status in {408, 429, 500, 502, 503, 504},
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderError("Gemini request timed out", transient=True) from exc
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("Gemini did not return a usable response") from exc
 
