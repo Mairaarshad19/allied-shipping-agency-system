@@ -307,12 +307,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .invoice_company_routes import router as invoice_company_router
     
     from .chat import router as chat_router
+    from .reports import router as reports_router
+    from .files import router as files_router
     app.include_router(write_router)
     app.include_router(workflow_finance_router)
     app.include_router(parties_router)
     app.include_router(invoices_pdf_router)
     app.include_router(invoice_company_router)
     app.include_router(chat_router)
+    app.include_router(reports_router)
+    app.include_router(files_router)
     return app
 
 

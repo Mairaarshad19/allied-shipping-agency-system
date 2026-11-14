@@ -144,8 +144,10 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
   const [error, setError] = useState("");
   const [quote, setQuote] = useState("");
   const [rate, setRate] = useState("");
-  const [formError, setFormError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [invoiceError, setInvoiceError] = useState("");
+  const [invoiceSuccess, setInvoiceSuccess] = useState("");
+  const [rateError, setRateError] = useState("");
+  const [rateSuccess, setRateSuccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -173,24 +175,24 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
     const normalizedQuote = quote.trim().toUpperCase();
     const digits = rate.replace(".", "");
     if (!/^[A-Z]{3}$/.test(normalizedQuote) || normalizedQuote === lookups.base_currency) {
-      setFormError("Enter a different three-letter quote currency.");
+      setRateError("Enter a different three-letter quote currency.");
       return;
     }
     if (!ratePattern.test(rate) || !/[1-9]/.test(digits)) {
-      setFormError("Enter a rate greater than zero with up to 8 decimal places.");
+      setRateError("Enter a rate greater than zero with up to 8 decimal places.");
       return;
     }
     setBusy(true);
-    setFormError("");
-    setSuccess("");
+    setRateError("");
+    setRateSuccess("");
     try {
       await api.createExchangeRate(lookups.base_currency, normalizedQuote, rate);
-      setSuccess(`Rate ${lookups.base_currency}/${normalizedQuote} was added.`);
+      setRateSuccess(`Rate ${lookups.base_currency}/${normalizedQuote} was added.`);
       setQuote("");
       setRate("");
       setRefresh((value) => value + 1);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : "Could not add this exchange rate.");
+      setRateError(reason instanceof Error ? reason.message : "Could not add this exchange rate.");
     } finally {
       setBusy(false);
     }
@@ -199,14 +201,14 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
   async function saveInvoiceCompany(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setFormError("");
-    setSuccess("");
+    setInvoiceError("");
+    setInvoiceSuccess("");
     try {
       const saved = await api.saveInvoiceCompanySettings(invoiceCompany);
       setInvoiceCompany(saved);
-      setSuccess("Invoice details saved.");
+      setInvoiceSuccess("Invoice details saved.");
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : "Could not save invoice details.");
+      setInvoiceError(reason instanceof Error ? reason.message : "Could not save invoice details.");
     } finally {
       setBusy(false);
     }
@@ -221,40 +223,40 @@ export function SettingsPage({ role }: { role: "owner" | "staff" }) {
       {!error && loading && <div className="panel loading-state">Loading settings…</div>}
       {!error && !loading && lookups && <>
         <section className="panel settings-summary">
-          <div><span>Job number prefix</span><strong>{lookups.job_number_prefix || "—"}</strong></div>
-          <div><span>Base currency</span><strong>{lookups.base_currency}</strong></div>
+          <div><span>Job number prefix</span><strong>{lookups.job_number_prefix || "—"}</strong><small>Automatically assigned to new shipments</small></div>
+          <div><span>Base currency</span><strong>{lookups.base_currency}</strong><small>Used for consolidated profit and balances</small></div>
         </section>
         <section className="panel admin-form-panel">
           <div className="panel-heading"><div><h2>Invoice details</h2><p>These details appear on downloadable invoice PDFs.</p></div></div>
-          {success && <p className="success-banner" role="status">{success}</p>}
+          {invoiceSuccess && <p className="success-banner" role="status">{invoiceSuccess}</p>}
           <form className="admin-form" onSubmit={(event) => void saveInvoiceCompany(event)}>
             <label>Company name<input maxLength={500} value={invoiceCompany.invoice_company_name} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_company_name: event.target.value }))} /></label>
             <label>Phone<input maxLength={500} value={invoiceCompany.invoice_phone} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_phone: event.target.value }))} /></label>
             <label className="wide-field">Address<textarea maxLength={500} rows={2} value={invoiceCompany.invoice_address} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_address: event.target.value }))} /></label>
             <label className="wide-field">Bank details<textarea maxLength={500} rows={3} value={invoiceCompany.invoice_bank_details} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_bank_details: event.target.value }))} /></label>
             <label className="wide-field">Invoice footer<textarea maxLength={500} rows={2} value={invoiceCompany.invoice_footer} onChange={(event) => setInvoiceCompany((value) => ({ ...value, invoice_footer: event.target.value }))} /></label>
-            {formError && <p className="form-error wide-field" role="alert">{formError}</p>}
+            {invoiceError && <p className="form-error wide-field" role="alert">{invoiceError}</p>}
             <div className="admin-form-actions wide-field"><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save invoice details"}</button></div>
           </form>
         </section>
-        <section className="panel">
+        <section className="panel exchange-rates-panel">
           <div className="panel-heading"><div><h2>Exchange rates</h2><p>Latest known rate per quote currency, relative to {lookups.base_currency}.</p></div></div>
           {lookups.exchange_rates.length === 0
             ? <div className="empty-state"><strong>No exchange rates yet</strong><span>Manual rates can be added by an owner.</span></div>
             : lookups.exchange_rates.map((item) => (
-              <article className="admin-list-row" key={item.currency}>
+              <article className="admin-list-row rate-list-row" key={item.currency}>
                 <div><strong>{lookups.base_currency} / {item.currency}</strong><span>{item.rate} · {item.source} · {new Date(item.fetched_at).toLocaleString()}</span></div>
               </article>
             ))}
         </section>
         {role === "owner" && <section className="panel admin-form-panel">
           <div className="panel-heading"><div><h2>Add manual rate</h2><p>Rates are stored as entered and used for later charge/payment conversion.</p></div></div>
-          {success && <p className="success-banner" role="status">{success}</p>}
-          <form className="admin-form" onSubmit={(event) => void addRate(event)}>
+          {rateSuccess && <p className="success-banner" role="status">{rateSuccess}</p>}
+          <form className="admin-form rate-form" onSubmit={(event) => void addRate(event)}>
             <label>Base currency<input readOnly value={lookups.base_currency} /></label>
             <label>Quote currency<input required maxLength={3} value={quote} onChange={(event) => setQuote(event.target.value.toUpperCase())} placeholder="USD" /></label>
             <label>Rate<input required inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} placeholder="280.00000000" /></label>
-            {formError && <p className="form-error wide-field" role="alert">{formError}</p>}
+            {rateError && <p className="form-error wide-field" role="alert">{rateError}</p>}
             <div className="admin-form-actions wide-field"><button className="button button-primary" disabled={busy}>{busy ? "Adding…" : "Add rate"}</button></div>
           </form>
         </section>}
