@@ -1,5 +1,13 @@
 # Phase Log
 
+## Delivery completion pass
+
+- Added an owner-only reporting API and frontend for job margins, client ranking, amount movement by client/lane, ETA delay summaries, current balances, and margin CSV export. Profit totals exclude incomplete jobs rather than treating missing FX as zero.
+- Added tenant-scoped private local document upload/download for PDF, JPEG, and PNG, capped at 20 MB with content signature checks and automatic SHA-256 metadata.
+- Added a script for creating the second owner account in the existing organization and aligned the default session lifetime to 12 hours.
+- Validation: Python compile check passed; TypeScript project build passed; Vite production build passed. Automated tests and the database suite were not run in this pass.
+- Remaining limits are listed in `docs/HANDOFF.md` and `docs/DECISIONS.md`.
+
 ## Phase 4, Steps 2-3
 
 - Added invoice company settings and issued-invoice PDF download on the job page.

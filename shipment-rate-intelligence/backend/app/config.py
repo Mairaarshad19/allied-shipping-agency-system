@@ -41,5 +41,5 @@ def load_settings() -> Settings:
         session_secret=session_secret,
         cookie_secure=os.getenv("COOKIE_SECURE", "false").lower() == "true",
         cors_origins=origins,
-        session_ttl_seconds=int(os.getenv("SESSION_TTL_SECONDS", "900")),
+        session_ttl_seconds=int(os.getenv("SESSION_TTL_SECONDS", "43200")),
     )

@@ -23,13 +23,18 @@ services:
       DATABASE_URL: postgresql://app_user:change_me@db:5432/shipment
       DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-postgresql://migrator:change_me@db:5432/shipment}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
-      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-900}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-43200}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      STORAGE_LOCAL_PATH: /app/storage
     ports: ["127.0.0.1:8001:8000"]
     volumes:
       - ./backend:/app/backend
       - ./backend/scripts:/app/scripts:ro
+      - ./storage:/app/storage
     working_dir: /app
     depends_on:
       db:

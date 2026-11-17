@@ -1,5 +1,7 @@
 # Shipment Lifecycle and Rate Intelligence System
 
+See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) for the system workflow, chatbot behavior and setup, and Windows run steps.
+
 FastAPI + PostgreSQL 16 shipment operations and finance API. The API is available on `127.0.0.1:8001`; Docker exposes the database and Redis only on localhost.
 
 ## Start from Git Bash
@@ -41,12 +43,22 @@ explorer.exe http://localhost:8001/docs
 
 `SESSION_SECRET` in `.env.example` is a placeholder and is rejected at startup. `COOKIE_SECURE=false` is for localhost only; use `true` behind HTTPS. Set `CORS_ORIGINS` to the frontend origin, not the API URL.
 
+## Gemini assistant
+
+The authenticated workspace includes an Assistant page. Set `LLM_PROVIDER=gemini` and add a Google AI Studio API key to `LLM_API_KEY` in `.env`; `LLM_MODEL` defaults to `gemini-2.5-flash`. Chat is optional; it asks for confirmation before saving a supported proposal. Restart the backend after changing these values:
+
+```bash
+docker compose up -d --build backend
+```
+
+The key is only used by the backend. Chat messages and limited job context are sent to Google Gemini; do not include sensitive information unless your organization's Gemini usage terms allow it. The assistant can only propose supported changes, and a user must explicitly confirm a proposal before it is saved. Without an API key the assistant reports that it is not configured; frontend and backend features unrelated to chat continue to work.
+
 ## Frontend
 
 Node.js 20 or newer is required. With the API running as above, start the React development server from Git Bash:
 
 ```bash
-cd shipment-rate-intelligence/frontend
+cd frontend
 npm ci
 npm run dev
 ```
@@ -61,6 +73,18 @@ npm test
 ```
 
 The owner workspace includes client management, organization defaults, and manual exchange-rate entry; staff can review settings but cannot add rates.
+
+Owners also have a Reports page with date-filtered job margins, client ranking, rate movement, arrival-delay summaries, current receivables/payables, and CSV export. Profit totals exclude jobs with missing exchange rates; those jobs remain visibly incomplete. Report date filters use job creation dates.
+
+## First login
+
+There are no hard-coded demo credentials. Create your first owner account with the interactive setup command above; enter your own organization name, owner name, email, and a unique password of at least 12 characters. Use that email and password on the login screen. Add the second full-access owner to the same workspace with `docker compose run --rm -it backend python scripts/create_workspace_owner.py`; provide the workspace slug created in the first setup. To reset an existing account, use the password reset command above.
+
+## Windows quick start
+
+Install Docker Desktop, Git for Windows (Git Bash), Node.js 20+, and Python is not needed on the host. In Git Bash, `cd` to `shipment-rate-intelligence`, copy `.env.example` to `.env`, set `SESSION_SECRET` to the output of `python -c "import secrets; print(secrets.token_urlsafe(48))"`, and then follow the setup commands near the top of this README. If `.env` already exists, keep its database passwords in sync with `docker-compose.yml`. Keep terminal 1 running with `docker compose up -d --build backend`; in terminal 2 start Vite from `frontend` with `npm run dev`. Open `http://127.0.0.1:5173`.
+
+Uploaded documents are stored under the ignored local `storage/` directory, limited to PDF/JPEG/PNG files up to 20 MB, and can be downloaded only by a logged-in member of the same organization. Include `storage/` in your backup plan along with PostgreSQL backups.
 
 ## Tests
 

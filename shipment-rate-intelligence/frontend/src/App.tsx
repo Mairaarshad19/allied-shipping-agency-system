@@ -9,9 +9,12 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
+import ChatPage from "./ChatPage";
+import ReportsPage from "./ReportsPage";
 import JobPage from "./JobPage";
 import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
 import { formatMoney } from "./money";
+import { BrandMark, Icon, type IconName } from "./Icon";
 
 type AuthState = {
   user: CurrentUser | null;
@@ -68,7 +71,7 @@ function AppRoutes() {
     return (
       <main className="center-page">
         <section className="notice-card">
-          <span className="brand-mark" aria-hidden="true">A</span>
+          <BrandMark />
           <h1>We couldn’t open the workspace</h1>
           <p role="alert">{authError}</p>
           <button className="button button-primary" onClick={() => window.location.reload()}>Try again</button>
@@ -86,6 +89,8 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
+          <Route path="/assistant" element={<ChatPage />} />
+          <Route path="/reports" element={user?.role === "owner" ? <ReportsPage /> : <Navigate to="/dashboard" replace />} />
           <Route path="/clients" element={<ClientsPage />} />
           <Route path="/settings" element={<SettingsPage role={user?.role ?? "staff"} />} />
         </Route>
@@ -121,7 +126,7 @@ function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-card">
-        <span className="brand-mark" aria-hidden="true">A</span>
+        <BrandMark />
         <p className="eyebrow">ALLIED SHIPPING AGENCY</p>
         <h1>Welcome back</h1>
         <p className="intro-copy">Sign in to continue to your workspace.</p>
@@ -181,20 +186,22 @@ function WorkspaceLayout() {
     <div className="workspace">
       <aside className="sidebar">
         <Link to="/dashboard" className="brand">
-          <span className="brand-mark" aria-hidden="true">A</span>
+          <BrandMark />
           <span><strong>Allied</strong><small>SHIPPING AGENCY</small></span>
         </Link>
         <p className="menu-label">WORKSPACE</p>
         <nav className="navigation" aria-label="Main navigation">
-          <NavItem to="/dashboard" marker="D">Dashboard</NavItem>
-          <NavItem to="/jobs" marker="J">Jobs</NavItem>
-          <NavItem to="/clients" marker="C">Clients</NavItem>
-          <NavItem to="/settings" marker="S">Settings</NavItem>
+          <NavItem to="/dashboard" icon="dashboard">Dashboard</NavItem>
+          <NavItem to="/jobs" icon="jobs">Jobs</NavItem>
+          <NavItem to="/assistant" icon="assistant">Assistant</NavItem>
+          {user?.role === "owner" && <NavItem to="/reports" icon="reports">Reports</NavItem>}
+          <NavItem to="/clients" icon="clients">Clients</NavItem>
+          <NavItem to="/settings" icon="settings">Settings</NavItem>
         </nav>
         <div className="sidebar-footer">
           <span className="online-indicator"><span />Workspace connected</span>
           <button className="signout-button" onClick={() => void logout()} disabled={busy}>
-            <span aria-hidden="true">↪</span>{busy ? "Signing out…" : "Log out"}
+            <Icon name="logout" size={17} />{busy ? "Signing out…" : "Log out"}
           </button>
         </div>
       </aside>
@@ -214,10 +221,10 @@ function WorkspaceLayout() {
   );
 }
 
-function NavItem({ to, marker, children }: { to: string; marker: string; children: ReactNode }) {
+function NavItem({ to, icon, children }: { to: string; icon: IconName; children: ReactNode }) {
   return (
-    <NavLink to={to} className={({ isActive }) => `navigation-link${isActive ? " active" : ""}`}>
-      <span className="nav-marker" aria-hidden="true">{marker}</span>{children}
+    <NavLink to={to} title={typeof children === "string" ? children : undefined} className={({ isActive }) => `navigation-link${isActive ? " active" : ""}`}>
+      <span className="nav-icon"><Icon name={icon} size={19} /></span><span className="navigation-label">{children}</span>
     </NavLink>
   );
 }

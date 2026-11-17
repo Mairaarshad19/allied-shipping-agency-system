@@ -47,6 +47,10 @@ Adding an ability later means adding one tool to the registry.
 
 The chatbot switches to guided mode: it asks the stored `question_hint` for the next missing milestone and parses the answer with a deterministic date parser. Slower to use, same data written, nothing lost.
 
+## Current proposal assistant
+
+The shipped `/assistant` page uses the Gemini provider to interpret a message as either a question or a proposed action. The server resolves jobs within the authenticated organization, validates the action and payload, and persists only a pending proposal. The user must confirm or reject it through the existing proposal endpoints; model output never writes business data directly. Configure `LLM_PROVIDER`, `LLM_API_KEY`, and optionally `LLM_MODEL` in `.env`. The guided milestone recorder and deterministic date fallback described above remain future work.
+
 ## Testing
 
-LLM sits behind a provider interface, so tests use a scripted fake. A set of recorded conversations (golden fixtures) covers: single milestone, several at once, correction, ambiguous date, wrong job, completion, LLM outage. Probe 2 from the brief is one of them.
+LLM sits behind a provider interface, so endpoint tests use a scripted fake and Gemini transport tests use mocked HTTP responses. The milestone golden conversations (single milestone, several at once, correction, ambiguous date, wrong job, completion, LLM outage) remain future coverage for the guided milestone workflow.

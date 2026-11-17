@@ -15,7 +15,7 @@
 | Abuse | Redis rate limits: login 5/min, general 120/min per user, chat 30/min per user |
 | Audit | `audit_log` records who changed what, before and after, with request id; append-only |
 | Data in public repos | placeholders only; real rates, names and contacts stay in a private database and `.env` |
-| LLM | minimal data sent, no rates or contacts; provider key server-side only |
+| LLM | Chat messages and limited job context are sent to the configured Gemini API; rates and client contacts are excluded, and the API key stays server-side |
 | Files | invoice PDFs in private storage, served only through an authenticated endpoint |
 | Dependencies | pinned versions, `pip-audit` and `npm audit` in CI |
 | Backups | daily database backup with a tested restore, before the first real client |

@@ -3,6 +3,21 @@ export interface CurrentUser {
   role: "owner" | "staff";
 }
 
+export interface ChatProposal {
+  id: string;
+  action_type: string;
+  summary: string;
+  status: "pending" | "confirmed" | "rejected";
+}
+
+export interface ChatMessageResponse {
+  status: "question" | "proposal" | "refused" | "not_supported" | "unavailable" | "not_set_up";
+  reply: string;
+  session_id: string | null;
+  job: { id: string; job_number: string; open_reminders: string[]; missing_documents: string[] } | null;
+  proposal: ChatProposal | null;
+}
+
 export interface Reminder {
   id: string;
   job_id: string;
@@ -262,6 +277,28 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  uploadDocument: async (id: string, file: File, status: string, notes?: string) => {
+    const response = await fetch(`${API_PREFIX}/documents/${encodeURIComponent(id)}/upload`, {
+      method: "POST", credentials: "include", body: file,
+      headers: { "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name), "X-Version-Status": status, ...(notes ? { "X-Notes": encodeURIComponent(notes) } : {}) },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new ApiError(typeof body.detail === "string" ? body.detail : "Could not upload document.", response.status);
+    return body;
+  },
+  downloadDocument: async (id: string) => {
+    const response = await fetch(`${API_PREFIX}/document-versions/${encodeURIComponent(id)}/download`, { credentials: "include" });
+    if (!response.ok) throw new ApiError("Could not download document file.", response.status);
+    return response.blob();
+  },
+  reports: (from: string, to: string) => request<{
+    from: string; to: string; base_currency: string;
+    summary: { jobs: number; complete_jobs: number; incomplete_jobs: number; profit: string; receivables: string; payables: string; receivable_jobs: number; payable_jobs: number };
+    margins: Array<{ job_number: string; job_date: string; client_name: string; origin: string | null; destination: string | null; buy_total_base: string | null; sell_total_base: string | null; profit_base: string | null; margin_pct: string | null; profit_incomplete: boolean }>;
+    client_ranking: Array<{ client_name: string; jobs: number; profit: string }>;
+    rate_shifts: Array<{ month: string; client_name: string; origin: string; destination: string; currency: string; side: string; average_rate: string; low_rate: string; high_rate: string; observations: number }>;
+    delays: Array<{ event_type: string; events: number; avg_days_after_eta: string | null }>;
+  }>(`/reports?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   login: (email: string, password: string) =>
     request<{ status: string }>("/auth/login", {
       method: "POST",
@@ -269,6 +306,20 @@ export const api = {
     }),
   me: () => request<CurrentUser>("/auth/me"),
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+  chatMessage: (text: string, sessionId?: string) =>
+    request<ChatMessageResponse>("/chat/message", {
+      method: "POST",
+      body: JSON.stringify({ text, session_id: sessionId }),
+    }),
+  confirmChatProposal: (proposalId: string) =>
+    request<{ id: string; status: string; result: unknown }>(`/chat/proposals/${encodeURIComponent(proposalId)}/confirm`, {
+      method: "POST",
+    }),
+  rejectChatProposal: (proposalId: string) =>
+    request<{ id: string; status: string }>(`/chat/proposals/${encodeURIComponent(proposalId)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: "Rejected from the chat assistant." }),
+    }),
   dashboard: () => request<Dashboard>("/dashboard"),
   jobs: (params: { q?: string; status?: string; financial_status?: string; offset: number }) => {
     const query = new URLSearchParams({ limit: "20", offset: String(params.offset) });
