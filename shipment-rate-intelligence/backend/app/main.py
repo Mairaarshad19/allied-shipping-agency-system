@@ -22,7 +22,14 @@ from .config import Settings, load_settings
 from .db import Database
 from .read_models import dashboard as read_dashboard
 from .read_models import job_detail as read_job_detail
-from .read_models import json_safe, search_jobs
+from .read_models import (
+    account_job_detail,
+    accounts_jobs,
+    accounts_summary,
+    home_lists,
+    json_safe,
+    search_jobs,
+)
 from .sessions import LoginRateLimiter, SessionClaims, SessionRevocations, issue_session, read_session
 
 logger = logging.getLogger(__name__)
@@ -111,7 +118,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PUT", "PATCH"],
         allow_headers=["Content-Type"],
     )
 
@@ -292,6 +299,36 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         claims = session_claims(request)
         with read_transaction(db, request, claims) as connection:
             result = read_dashboard(connection, claims.org_id, limit, offset)
+        return JSONResponse(content=json_safe(result))
+
+    @app.get("/home")
+    def home(request: Request, db: Database = Depends(get_database)):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = home_lists(connection, claims.org_id)
+        return JSONResponse(content=json_safe(result))
+
+    @app.get("/accounts/summary")
+    def get_accounts_summary(request: Request, db: Database = Depends(get_database)):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = accounts_summary(connection, claims.org_id)
+        return JSONResponse(content=json_safe(result))
+
+    @app.get("/accounts/jobs")
+    def get_accounts_jobs(request: Request, db: Database = Depends(get_database)):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = accounts_jobs(connection, claims.org_id)
+        return JSONResponse(content=json_safe({"items": result}))
+
+    @app.get("/accounts/jobs/{job_id}")
+    def get_account_job(job_id: UUID, request: Request, db: Database = Depends(get_database)):
+        claims = session_claims(request)
+        with read_transaction(db, request, claims) as connection:
+            result = account_job_detail(connection, claims.org_id, job_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Job not found.")
         return JSONResponse(content=json_safe(result))
 
     @app.get("/jobs/{job_id}")

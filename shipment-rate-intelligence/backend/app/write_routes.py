@@ -75,6 +75,20 @@ class JobVesselUpdate(BaseModel):
         return self
 
 
+class JobOperationsUpdate(BaseModel):
+    bl_status: Literal["draft", "checking_copy", "bl_confirmed"] | None = None
+    gp_shared: bool | None = None
+    bank_certificate_status: Literal["received", "delivered"] | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        if not self.model_fields_set:
+            raise ValueError("Supply at least one operations field.")
+        if "gp_shared" in self.model_fields_set and self.gp_shared is None:
+            raise ValueError("GP shared must be true or false.")
+        return self
+
+
 class JobPatch(WriteModel):
     version: int = Field(ge=1)
     origin: str | None = Field(default=None, max_length=200)
@@ -343,6 +357,29 @@ def create_job(
             )
         _outbox(connection, claims.org_id, "job.created", "job", row["id"], {"job_number": row["job_number"]})
         return _created(connection, claims, idempotency_key, dict(row))
+
+
+@router.put("/jobs/{job_id}/operations")
+def update_job_operations(job_id: UUID, body: JobOperationsUpdate, request: Request):
+    db, claims = _context(request)
+    values = body.model_dump(exclude_unset=True)
+    with _transaction(db, claims, request, None) as connection:
+        _job(connection, claims.org_id, job_id, lock=True)
+        connection.execute(
+            "INSERT INTO job_operations (org_id, job_id) VALUES (%s, %s) ON CONFLICT (org_id, job_id) DO NOTHING",
+            (claims.org_id, job_id),
+        )
+        assignments = [f"{column} = %s" for column in values]
+        row = connection.execute(
+            f"""
+            UPDATE job_operations
+            SET {', '.join(assignments)}
+            WHERE org_id = %s AND job_id = %s
+            RETURNING bl_status, gp_shared, bank_certificate_status
+            """,
+            (*values.values(), claims.org_id, job_id),
+        ).fetchone()
+    return JSONResponse(content=json_safe(dict(row)))
 
 
 @router.patch("/jobs/{job_id}")

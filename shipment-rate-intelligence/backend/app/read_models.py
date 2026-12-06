@@ -313,10 +313,36 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
     job = connection.execute(
         """
         SELECT j.*, client.name AS client_name, carrier.name AS carrier_name,
-               o.base_currency
+               o.base_currency,
+               shipper.name AS shipper_name,
+               shipping_line.name AS shipping_line_name,
+               vessel.vessel_name,
+               CASE j.operational_status
+                 WHEN 'in_transit' THEN 'In transit'
+                 WHEN 'at_port' THEN 'At port'
+                 WHEN 'closed' THEN 'Loaded'
+                 ELSE initcap(replace(j.operational_status, '_', ' '))
+               END AS status_label
         FROM jobs j
         LEFT JOIN parties client ON client.org_id = j.org_id AND client.id = j.client_id
         LEFT JOIN parties carrier ON carrier.org_id = j.org_id AND carrier.id = j.carrier_id
+        LEFT JOIN LATERAL (
+            SELECT p.name FROM job_parties jp
+            JOIN parties p ON p.org_id = jp.org_id AND p.id = jp.party_id
+            WHERE jp.org_id = j.org_id AND jp.job_id = j.id AND jp.role = 'shipper'
+            ORDER BY lower(p.name), jp.party_id LIMIT 1
+        ) shipper ON true
+        LEFT JOIN LATERAL (
+            SELECT p.name FROM job_parties jp
+            JOIN parties p ON p.org_id = jp.org_id AND p.id = jp.party_id
+            WHERE jp.org_id = j.org_id AND jp.job_id = j.id AND jp.role = 'shipping_line'
+            ORDER BY lower(p.name), jp.party_id LIMIT 1
+        ) shipping_line ON true
+        LEFT JOIN LATERAL (
+            SELECT v.vessel_name FROM voyages v
+            WHERE v.org_id = j.org_id AND v.job_id = j.id
+            ORDER BY v.created_at DESC, v.id DESC LIMIT 1
+        ) vessel ON true
         JOIN organizations o ON o.id = j.org_id
         WHERE j.org_id = %s AND j.id = %s AND j.deleted_at IS NULL
         """,
@@ -326,6 +352,18 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
         return None
 
     result = dict(job)
+    operations = connection.execute(
+        """
+        SELECT bl_status, gp_shared, bank_certificate_status
+        FROM job_operations WHERE org_id = %s AND job_id = %s
+        """,
+        (org_id, job_id),
+    ).fetchone()
+    result["operations"] = dict(operations) if operations else {
+        "bl_status": None,
+        "gp_shared": False,
+        "bank_certificate_status": None,
+    }
     result["references"] = _rows(
         connection,
         "SELECT id, reference_type, reference_value, created_at FROM job_references "
@@ -514,3 +552,130 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
         (org_id, job_id, org_id, job_id),
     )
     return result
+
+
+def home_lists(connection, org_id: UUID) -> dict[str, Any]:
+    active_jobs = _rows(
+        connection,
+        """
+        SELECT j.id, j.job_number, client.name AS client_name, j.destination,
+               operations.bl_status, operations.gp_shared, operations.bank_certificate_status
+        FROM jobs j
+        LEFT JOIN parties client ON client.org_id = j.org_id AND client.id = j.client_id
+        LEFT JOIN job_operations operations ON operations.org_id = j.org_id AND operations.job_id = j.id
+        WHERE j.org_id = %s AND j.deleted_at IS NULL
+          AND j.operational_status NOT IN ('closed', 'cancelled')
+        ORDER BY j.created_at DESC, j.id DESC
+        """,
+        (org_id,),
+    )
+    active_rows = [
+        {key: row[key] for key in ("id", "job_number", "client_name", "destination")}
+        for row in active_jobs
+    ]
+    documentation_rows = [
+        {key: row[key] for key in ("id", "job_number", "client_name", "destination")}
+        for row in active_jobs
+        if row["bl_status"] != "bl_confirmed" or row["gp_shared"] is not True
+    ]
+    bank_rows = [
+        {key: row[key] for key in ("id", "job_number", "client_name", "destination")}
+        for row in active_jobs
+        if row["bank_certificate_status"] != "delivered"
+    ]
+    return {
+        "active_shipments": {"count": len(active_rows), "rows": active_rows},
+        "pending_documentation": {"count": len(documentation_rows), "rows": documentation_rows},
+        "pending_bank_certificates": {"count": len(bank_rows), "rows": bank_rows},
+    }
+
+
+def accounts_summary(connection, org_id: UUID) -> dict[str, Any]:
+    totals = connection.execute(
+        """
+        SELECT coalesce(sum(outstanding.receivable_base), 0) AS total_receivable_pkr,
+               coalesce(sum(outstanding.payable_base), 0) AS total_payable_pkr
+        FROM jobs j
+        LEFT JOIN job_outstanding outstanding
+          ON outstanding.org_id = j.org_id AND outstanding.job_id = j.id
+        WHERE j.org_id = %s AND j.deleted_at IS NULL
+        """,
+        (org_id,),
+    ).fetchone()
+    overdue = _rows(
+        connection,
+        """
+        SELECT i.invoice_number, j.job_number, client.name AS client_name, i.due_date,
+               CASE WHEN i.currency = o.base_currency THEN balance.balance
+                    ELSE balance.balance * i.fx_rate END AS balance_pkr
+        FROM invoices i
+        JOIN jobs j ON j.org_id = i.org_id AND j.id = i.job_id
+        JOIN organizations o ON o.id = i.org_id
+        JOIN invoice_balance balance ON balance.org_id = i.org_id AND balance.invoice_id = i.id
+        LEFT JOIN parties client ON client.org_id = i.org_id AND client.id = i.client_id
+        WHERE i.org_id = %s AND i.status = 'issued' AND i.due_date IS NOT NULL
+          AND i.due_date < (now() AT TIME ZONE o.timezone)::date
+          AND balance.balance > 0 AND j.deleted_at IS NULL
+        ORDER BY i.due_date, i.invoice_number
+        """,
+        (org_id,),
+    )
+    return {
+        "total_receivable_pkr": totals["total_receivable_pkr"],
+        "total_payable_pkr": totals["total_payable_pkr"],
+        "overdue_invoices": {
+            "count": len(overdue),
+            "total_pkr": sum((row["balance_pkr"] for row in overdue), Decimal(0)),
+            "rows": overdue,
+        },
+    }
+
+
+def accounts_jobs(connection, org_id: UUID) -> list[dict[str, Any]]:
+    rows = _rows(
+        connection,
+        """
+        SELECT j.id, j.job_number, client.name AS client_name, j.destination,
+               outstanding.payable_base AS payable_pkr,
+               outstanding.receivable_base AS receivable_pkr,
+               CASE WHEN profit.profit_incomplete THEN NULL ELSE profit.profit_base END AS profit_pkr,
+               coalesce(profit.profit_incomplete, false) AS profit_incomplete
+        FROM jobs j
+        LEFT JOIN parties client ON client.org_id = j.org_id AND client.id = j.client_id
+        LEFT JOIN job_outstanding outstanding
+          ON outstanding.org_id = j.org_id AND outstanding.job_id = j.id
+        LEFT JOIN job_profit profit ON profit.org_id = j.org_id AND profit.job_id = j.id
+        WHERE j.org_id = %s AND j.deleted_at IS NULL
+          AND j.operational_status NOT IN ('closed', 'cancelled')
+        ORDER BY j.created_at DESC, j.id DESC
+        """,
+        (org_id,),
+    )
+    return rows
+
+
+def account_job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT j.id, j.job_number, client.name AS client_name, shipper.name AS shipper_name,
+               CASE WHEN j.operational_status = 'closed' THEN 'Closed' ELSE 'Pending' END AS status,
+               coalesce(outstanding.payable_base, 0) AS payable_pkr,
+               coalesce(outstanding.receivable_base, 0) AS receivable_pkr,
+               CASE WHEN profit.profit_incomplete THEN NULL ELSE coalesce(profit.profit_base, 0) END AS profit_pkr,
+               coalesce(profit.profit_incomplete, false) AS profit_incomplete
+        FROM jobs j
+        LEFT JOIN parties client ON client.org_id = j.org_id AND client.id = j.client_id
+        LEFT JOIN LATERAL (
+            SELECT p.name FROM job_parties jp
+            JOIN parties p ON p.org_id = jp.org_id AND p.id = jp.party_id
+            WHERE jp.org_id = j.org_id AND jp.job_id = j.id AND jp.role = 'shipper'
+            ORDER BY lower(p.name), jp.party_id LIMIT 1
+        ) shipper ON true
+        LEFT JOIN job_outstanding outstanding
+          ON outstanding.org_id = j.org_id AND outstanding.job_id = j.id
+        LEFT JOIN job_profit profit ON profit.org_id = j.org_id AND profit.job_id = j.id
+        WHERE j.org_id = %s AND j.id = %s AND j.deleted_at IS NULL
+        """,
+        (org_id, job_id),
+    ).fetchone()
+    return dict(row) if row else None
