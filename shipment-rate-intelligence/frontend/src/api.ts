@@ -184,14 +184,27 @@ export interface AccountsJob {
   profit_incomplete: boolean;
 }
 
+export interface JobOperations {
+  bl_status: "draft" | "checking_copy" | "bl_confirmed" | null;
+  gp_shared: boolean;
+  bank_certificate_status: "received" | "delivered" | null;
+}
+
 export interface JobDetail {
   id: string;
   job_number: string;
   client_id: string;
   client_name: string | null;
+  shipper_name: string | null;
+  shipping_line_name: string | null;
   carrier_name: string | null;
   origin: string | null;
   destination: string | null;
+  container_count: number | null;
+  container_size: "20" | "40" | null;
+  vessel_name: string | null;
+  status_label: string;
+  operations: JobOperations;
   pol: string | null;
   pod: string | null;
   operational_status: string;
@@ -390,6 +403,21 @@ export const api = {
     if (params.query) query.set(params.field, params.query);
     return request<{ items: JobListItem[]; total: number; limit: number; offset: number }>(`/jobs?${query.toString()}`);
   },
+  updateJobStatus: (id: string, status: "in_transit" | "at_port" | "loaded") =>
+    request<{ id: string; job_number: string; version: number; operational_status: string }>(
+      `/jobs/${encodeURIComponent(id)}/status`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+    ),
+  updateJobOperations: (id: string, operations: Partial<JobOperations>) =>
+    request<JobOperations>(`/jobs/${encodeURIComponent(id)}/operations`, {
+      method: "PUT",
+      body: JSON.stringify(operations),
+    }),
+  updateJobVessel: (id: string, vessel_name: string) =>
+    request<{ id: string; vessel_name: string }>(`/jobs/${encodeURIComponent(id)}/vessel`, {
+      method: "PATCH",
+      body: JSON.stringify({ vessel_name }),
+    }),
   job: (id: string) => request<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
   lookups: () => request<Lookups>("/lookups"),
   invoiceCompanySettings: () => request<InvoiceCompanySettings>("/settings/invoice-company"),
@@ -399,13 +427,16 @@ export const api = {
       body: JSON.stringify(settings),
     }),
   createContainer: (jobId: string, container: { size_type: string; container_number?: string; seal_number?: string; notes?: string }) =>
-    request(`/jobs/${encodeURIComponent(jobId)}/containers`, {
+    request<{ id: string; size_type: string; container_number: string | null; seal_number: string | null; notes: string | null }>(`/jobs/${encodeURIComponent(jobId)}/containers`, {
       method: "POST",
       headers: { "Idempotency-Key": `container-${crypto.randomUUID()}` },
       body: JSON.stringify(container),
     }),
   updateContainer: (id: string, patch: { container_number?: string | null; seal_number?: string | null; notes?: string | null }) =>
-    request(`/containers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    request<{ id: string; job_id: string; container_number: string | null; seal_number: string | null; notes: string | null }>(
+      `/containers/${encodeURIComponent(id)}`,
+      { method: "PATCH", body: JSON.stringify(patch) },
+    ),
   createVoyage: (jobId: string, voyage: {
     vessel_name?: string; voyage_number?: string; pol?: string; pod?: string; etd?: string; eta?: string;
   }) => request(`/jobs/${encodeURIComponent(jobId)}/voyages`, {

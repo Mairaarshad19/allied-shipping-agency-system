@@ -21,6 +21,7 @@ import {
 import ChatPage from "./ChatPage";
 import ReportsPage from "./ReportsPage";
 import JobPage from "./JobPage";
+import JobWorkspacePage from "./JobWorkspacePage";
 import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
 import { formatMoney } from "./money";
 import { BrandMark, Icon, type IconName } from "./Icon";
@@ -98,7 +99,8 @@ function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/jobs/new" element={<CreateJobPage />} />
-          <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
+          <Route path="/jobs/:jobId" element={<JobWorkspacePage />} />
+          <Route path="/jobs/:jobId/legacy" element={<JobPage role={user?.role ?? "staff"} />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/assistant" element={<ChatPage />} />
           <Route path="/reports" element={user?.role === "owner" ? <ReportsPage /> : <Navigate to="/dashboard" replace />} />

@@ -1,0 +1,367 @@
+.workspace-job-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-bottom: 36px;
+}
+
+.workspace-job-header,
+.workspace-panel-heading,
+.workspace-inline-form,
+.workspace-form-actions,
+.workspace-directory-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.workspace-job-header {
+  align-items: flex-end;
+}
+
+.workspace-job-title h1 {
+  margin: 0;
+  color: #172f49;
+  font-size: clamp(1.7rem, 3vw, 2.25rem);
+}
+
+.workspace-job-title .eyebrow {
+  margin: 0 0 6px;
+}
+
+.workspace-status-control,
+.workspace-field {
+  display: grid;
+  gap: 7px;
+  color: #52657a;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.workspace-status-control select,
+.workspace-field input,
+.workspace-field select {
+  min-height: 42px;
+  border: 1px solid #d6e0e9;
+  border-radius: 9px;
+  background: #fff;
+  color: #20364e;
+  font: inherit;
+  padding: 9px 12px;
+}
+
+.workspace-status-control select:focus,
+.workspace-field input:focus,
+.workspace-field select:focus {
+  border-color: #4b9ad2;
+  outline: 3px solid #d8efff;
+}
+
+.workspace-job-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid #e1e8ef;
+  border-radius: 12px;
+  background: #e1e8ef;
+}
+
+.workspace-job-summary > div {
+  display: grid;
+  min-height: 78px;
+  align-content: center;
+  gap: 7px;
+  padding: 14px 18px;
+  background: #fff;
+}
+
+.workspace-job-summary span {
+  color: #718196;
+  font-size: 0.76rem;
+}
+
+.workspace-job-summary strong {
+  overflow-wrap: anywhere;
+  color: #20364e;
+  font-size: 0.93rem;
+}
+
+.workspace-panel-switcher {
+  display: flex;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px;
+  border: 1px solid #e0e8ef;
+  border-radius: 11px;
+  background: #f3f6f9;
+}
+
+.workspace-panel-switcher button {
+  min-width: 132px;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: transparent;
+  color: #61758b;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+
+.workspace-panel-switcher button.active {
+  background: #fff;
+  color: #176ea8;
+  box-shadow: 0 1px 4px #20364e1a;
+}
+
+.workspace-management {
+  display: grid;
+  gap: 16px;
+}
+
+.workspace-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #e1e8ef;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 3px 14px #20364e08;
+}
+
+.workspace-panel-heading {
+  margin-bottom: 20px;
+}
+
+.workspace-panel-heading h2 {
+  margin: 0;
+  color: #20364e;
+  font-size: 1.1rem;
+}
+
+.workspace-panel-heading p {
+  margin: 5px 0 0;
+  color: #718196;
+  font-size: 0.88rem;
+}
+
+.workspace-operations-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.workspace-toggle {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 10px;
+  color: #20364e;
+  cursor: pointer;
+}
+
+.workspace-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.workspace-toggle-track {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  flex: 0 0 auto;
+  border-radius: 20px;
+  background: #bdc9d4;
+  transition: background 150ms ease;
+}
+
+.workspace-toggle-track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #142b4040;
+  content: "";
+  transition: transform 150ms ease;
+}
+
+.workspace-toggle input:checked + .workspace-toggle-track {
+  background: #2489c3;
+}
+
+.workspace-toggle input:checked + .workspace-toggle-track::after {
+  transform: translateX(17px);
+}
+
+.workspace-toggle input:focus-visible + .workspace-toggle-track {
+  outline: 3px solid #d8efff;
+}
+
+.workspace-feedback,
+.workspace-error,
+.workspace-muted {
+  margin: 12px 0 0;
+  font-size: 0.86rem;
+}
+
+.workspace-feedback {
+  color: #21744d;
+}
+
+.workspace-error {
+  color: #b13d3d;
+}
+
+.workspace-muted {
+  color: #718196;
+}
+
+.workspace-inline-form {
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+.workspace-vessel-field {
+  width: min(100%, 520px);
+}
+
+.workspace-container-field {
+  width: min(100%, 420px);
+}
+
+.workspace-client-search {
+  width: min(100%, 440px);
+  margin-bottom: 16px;
+}
+
+.workspace-container-list,
+.workspace-client-list {
+  display: grid;
+  gap: 9px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-container-list li,
+.workspace-client-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 14px;
+  border: 1px solid #e7edf2;
+  border-radius: 9px;
+}
+
+.workspace-container-list li > span,
+.workspace-client-list strong {
+  color: #20364e;
+  font-weight: 650;
+}
+
+.workspace-client-list li > div {
+  display: grid;
+  gap: 4px;
+}
+
+.workspace-client-list li > div span {
+  color: #718196;
+  font-size: 0.82rem;
+}
+
+.workspace-remove-button {
+  border: 0;
+  background: transparent;
+  color: #2879a9;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.workspace-remove-button:hover {
+  color: #174e72;
+  text-decoration: underline;
+}
+
+.workspace-client-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid #dce7ef;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.workspace-client-form h3 {
+  margin: 0;
+  color: #20364e;
+  font-size: 1rem;
+}
+
+.workspace-client-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.workspace-form-actions {
+  justify-content: flex-end;
+}
+
+.workspace-job-loading,
+.workspace-job-error {
+  padding: 24px;
+  border: 1px solid #e1e8ef;
+  border-radius: 12px;
+  background: #fff;
+  color: #52657a;
+}
+
+@media (max-width: 900px) {
+  .workspace-job-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .workspace-job-header,
+  .workspace-directory-heading,
+  .workspace-inline-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .workspace-status-control,
+  .workspace-inline-form button {
+    width: 100%;
+  }
+
+  .workspace-job-summary,
+  .workspace-operations-grid,
+  .workspace-client-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-panel {
+    padding: 17px;
+  }
+
+  .workspace-panel-switcher {
+    width: 100%;
+  }
+
+  .workspace-panel-switcher button {
+    min-width: 0;
+    flex: 1;
+  }
+}
