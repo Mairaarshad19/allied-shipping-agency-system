@@ -127,6 +127,63 @@ export interface JobListResponse {
   offset: number;
 }
 
+export interface JobListItem {
+  id: string;
+  job_number: string;
+  client_name: string | null;
+  shipper_name: string | null;
+  destination: string | null;
+  size_summary: string | null;
+  vessel_name: string | null;
+  status_label: string;
+  operational_status: string;
+}
+
+export interface HomeJob {
+  id: string;
+  job_number: string;
+  client_name: string | null;
+  destination: string | null;
+}
+
+export interface HomeCard {
+  count: number;
+  rows: HomeJob[];
+}
+
+export interface HomeResponse {
+  active_shipments: HomeCard;
+  pending_documentation: HomeCard;
+  pending_bank_certificates: HomeCard;
+}
+
+export interface AccountsSummary {
+  total_receivable_pkr: string;
+  total_payable_pkr: string;
+  overdue_invoices: {
+    count: number;
+    total_pkr: string;
+    rows: Array<{
+      invoice_number: string;
+      job_number: string;
+      client_name: string | null;
+      due_date: string;
+      balance_pkr: string;
+    }>;
+  };
+}
+
+export interface AccountsJob {
+  id: string;
+  job_number: string;
+  client_name: string | null;
+  destination: string | null;
+  payable_pkr: string;
+  receivable_pkr: string;
+  profit_pkr: string | null;
+  profit_incomplete: boolean;
+}
+
 export interface JobDetail {
   id: string;
   job_number: string;
@@ -321,12 +378,17 @@ export const api = {
       body: JSON.stringify({ reason: "Rejected from the chat assistant." }),
     }),
   dashboard: () => request<Dashboard>("/dashboard"),
-  jobs: (params: { q?: string; status?: string; financial_status?: string; offset: number }) => {
+  home: () => request<HomeResponse>("/home"),
+  accountsSummary: () => request<AccountsSummary>("/accounts/summary"),
+  accountsJobs: () => request<{ items: AccountsJob[] }>("/accounts/jobs"),
+  jobs: (params: {
+    field: "container_no" | "client" | "destination" | "job_no";
+    query: string;
+    offset: number;
+  }) => {
     const query = new URLSearchParams({ limit: "20", offset: String(params.offset) });
-    if (params.q) query.set("q", params.q);
-    if (params.status) query.set("status", params.status);
-    if (params.financial_status) query.set("financial_status", params.financial_status);
-    return request<JobListResponse>(`/jobs?${query.toString()}`);
+    if (params.query) query.set(params.field, params.query);
+    return request<{ items: JobListItem[]; total: number; limit: number; offset: number }>(`/jobs?${query.toString()}`);
   },
   job: (id: string) => request<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
   lookups: () => request<Lookups>("/lookups"),
@@ -443,13 +505,11 @@ export const api = {
     }),
   createJob: (job: {
     client_id: string;
-    mode: "sea" | "air" | "road";
-    direction: "import" | "export";
-    origin: string;
     destination: string;
-    pol?: string;
-    pod?: string;
-    legacy_booking_id?: string;
+    shipper_name?: string;
+    shipping_line_name?: string;
+    container_count?: number;
+    container_size?: "20" | "40";
   }) => request<{ id: string; job_number: string }>("/jobs", {
     method: "POST",
     headers: { "Idempotency-Key": `job-${crypto.randomUUID()}` },

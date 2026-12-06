@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Link,
   Navigate,
@@ -8,7 +8,16 @@ import {
   Routes,
   useNavigate,
 } from "react-router-dom";
-import { ApiError, api, type CurrentUser, type Dashboard, type JobListResponse, type Party, type Reminder } from "./api";
+import {
+  ApiError,
+  api,
+  type AccountsJob,
+  type AccountsSummary,
+  type CurrentUser,
+  type HomeResponse,
+  type JobListItem,
+  type Party,
+} from "./api";
 import ChatPage from "./ChatPage";
 import ReportsPage from "./ReportsPage";
 import JobPage from "./JobPage";
@@ -88,7 +97,9 @@ function AppRoutes() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/jobs/new" element={<CreateJobPage />} />
           <Route path="/jobs/:jobId" element={<JobPage role={user?.role ?? "staff"} />} />
+          <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/assistant" element={<ChatPage />} />
           <Route path="/reports" element={user?.role === "owner" ? <ReportsPage /> : <Navigate to="/dashboard" replace />} />
           <Route path="/clients" element={<ClientsPage />} />
@@ -193,9 +204,8 @@ function WorkspaceLayout() {
         <nav className="navigation" aria-label="Main navigation">
           <NavItem to="/dashboard" icon="dashboard">Dashboard</NavItem>
           <NavItem to="/jobs" icon="jobs">Jobs</NavItem>
+          <NavItem to="/accounts" icon="reports">Accounts</NavItem>
           <NavItem to="/assistant" icon="assistant">Assistant</NavItem>
-          {user?.role === "owner" && <NavItem to="/reports" icon="reports">Reports</NavItem>}
-          <NavItem to="/clients" icon="clients">Clients</NavItem>
           <NavItem to="/settings" icon="settings">Settings</NavItem>
         </nav>
         <div className="sidebar-footer">
@@ -230,54 +240,26 @@ function NavItem({ to, icon, children }: { to: string; icon: IconName; children:
 }
 
 function JobsPage() {
-  const [jobs, setJobs] = useState<JobListResponse | null>(null);
-  const [clients, setClients] = useState<Party[]>([]);
+  const navigate = useNavigate();
+  const [jobs, setJobs] = useState<{ items: JobListItem[]; total: number; limit: number; offset: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [clientError, setClientError] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [financialStatus, setFinancialStatus] = useState("");
+  const [field, setField] = useState<"container_no" | "client" | "destination" | "job_no">("job_no");
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [showNewJob, setShowNewJob] = useState(false);
-  const [addingClient, setAddingClient] = useState(false);
-  const [clientName, setClientName] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [newJob, setNewJob] = useState({
-    client_id: "",
-    mode: "sea" as "sea" | "air" | "road",
-    direction: "import" as "import" | "export",
-    origin: "",
-    destination: "",
-    pol: "",
-    pod: "",
-    legacy_booking_id: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [success, setSuccess] = useState("");
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError("");
-    api.jobs({ q: search || undefined, status: status || undefined, financial_status: financialStatus || undefined, offset })
+    api.jobs({ field, query: search, offset })
       .then((response) => { if (mounted) setJobs(response); })
       .catch((reason: unknown) => { if (mounted) setError(reason instanceof Error ? reason.message : "Could not load jobs."); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, [search, status, financialStatus, offset, refresh]);
-
-  useEffect(() => {
-    let mounted = true;
-    api.parties("client")
-      .then((response) => { if (mounted) setClients(response.items); })
-      .catch((reason: unknown) => { if (mounted) setClientError(reason instanceof Error ? reason.message : "Could not load clients."); });
-    return () => { mounted = false; };
-  }, []);
+  }, [field, search, offset, refresh]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -285,137 +267,54 @@ function JobsPage() {
     setSearch(searchInput.trim());
   }
 
-  async function addClient() {
-    setFormError("");
-    if (!clientName.trim()) {
-      setFormError("Enter a client name first.");
-      return;
-    }
-    try {
-      const client = await api.createParty({
-        name: clientName.trim(),
-        types: ["client"],
-        email: clientEmail.trim() || undefined,
-        phone: clientPhone.trim() || undefined,
-      });
-      setClients((items) => [...items, client].sort((left, right) => left.name.localeCompare(right.name)));
-      setNewJob((value) => ({ ...value, client_id: client.id }));
-      setAddingClient(false);
-      setClientName("");
-      setClientEmail("");
-      setClientPhone("");
-    } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : "Could not add this client.");
-    }
-  }
-
-  async function submitJob(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError("");
-    setSaving(true);
-    try {
-      const created = await api.createJob({
-        client_id: newJob.client_id,
-        mode: newJob.mode,
-        direction: newJob.direction,
-        origin: newJob.origin.trim(),
-        destination: newJob.destination.trim(),
-        pol: newJob.pol.trim() || undefined,
-        pod: newJob.pod.trim() || undefined,
-        legacy_booking_id: newJob.legacy_booking_id.trim() || undefined,
-      });
-      setSuccess(`${created.job_number} was created.`);
-      setShowNewJob(false);
-      setNewJob({
-        client_id: "",
-        mode: "sea",
-        direction: "import",
-        origin: "",
-        destination: "",
-        pol: "",
-        pod: "",
-        legacy_booking_id: "",
-      });
-      setOffset(0);
-      setRefresh((value) => value + 1);
-    } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : "Could not create this job.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <>
       <div className="page-title-row">
-        <div><p className="eyebrow">OPERATIONS</p><h1>Jobs</h1><p className="intro-copy">Find shipments, check progress, or start a new job.</p></div>
-        <button className="button button-primary" onClick={() => { setFormError(""); setShowNewJob((value) => !value); }}>
-          {showNewJob ? "Close form" : "＋ New job"}
-        </button>
+        <div><p className="eyebrow">OPERATIONS</p><h1>Jobs</h1><p className="intro-copy">Search and track every shipment.</p></div>
       </div>
-      {success && <div className="success-banner" role="status">{success}<button aria-label="Dismiss success message" onClick={() => setSuccess("")}>×</button></div>}
-      {showNewJob && (
-        <section className="panel new-job-panel">
-          <PanelHeading title="Create a job" subtitle="Enter the shipment details. You can add containers and charges later." />
-          <form className="job-form" onSubmit={(event) => void submitJob(event)}>
-            <div className="form-field form-field-wide">
-              <label htmlFor="job-client">Client</label>
-              <div className="client-picker">
-                <select id="job-client" required value={newJob.client_id} onChange={(event) => setNewJob((value) => ({ ...value, client_id: event.target.value }))}>
-                  <option value="">Choose a client</option>
-                  {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-                </select>
-                <button className="text-button" type="button" onClick={() => { setAddingClient((value) => !value); setFormError(""); }}>
-                  {addingClient ? "Cancel" : "+ Add client"}
-                </button>
-              </div>
-              {clientError && <span className="field-error">{clientError}</span>}
-              {addingClient && (
-                <div className="quick-client">
-                  <label htmlFor="quick-client-name">New client name</label>
-                  <input id="quick-client-name" required value={clientName} onChange={(event) => setClientName(event.target.value)} />
-                  <div className="quick-client-row">
-                    <div><label htmlFor="quick-client-email">Email (optional)</label><input id="quick-client-email" type="email" value={clientEmail} onChange={(event) => setClientEmail(event.target.value)} /></div>
-                    <div><label htmlFor="quick-client-phone">Phone (optional)</label><input id="quick-client-phone" value={clientPhone} onChange={(event) => setClientPhone(event.target.value)} /></div>
-                  </div>
-                  <button className="button button-secondary" type="button" onClick={() => void addClient()}>Save client</button>
-                </div>
-              )}
-            </div>
-            <div className="form-field"><label htmlFor="job-direction">Direction</label><select id="job-direction" value={newJob.direction} onChange={(event) => setNewJob((value) => ({ ...value, direction: event.target.value as "import" | "export" }))}><option value="import">Import</option><option value="export">Export</option></select></div>
-            <div className="form-field"><label htmlFor="job-mode">Transport mode</label><select id="job-mode" value={newJob.mode} onChange={(event) => setNewJob((value) => ({ ...value, mode: event.target.value as "sea" | "air" | "road" }))}><option value="sea">Sea freight</option><option value="air">Air freight</option><option value="road">Road freight</option></select></div>
-            <div className="form-field"><label htmlFor="job-origin">Origin</label><input id="job-origin" required value={newJob.origin} onChange={(event) => setNewJob((value) => ({ ...value, origin: event.target.value }))} /></div>
-            <div className="form-field"><label htmlFor="job-destination">Destination</label><input id="job-destination" required value={newJob.destination} onChange={(event) => setNewJob((value) => ({ ...value, destination: event.target.value }))} /></div>
-            <div className="form-field"><label htmlFor="job-pol">Port of loading (optional)</label><input id="job-pol" value={newJob.pol} onChange={(event) => setNewJob((value) => ({ ...value, pol: event.target.value }))} /></div>
-            <div className="form-field"><label htmlFor="job-pod">Port of discharge (optional)</label><input id="job-pod" value={newJob.pod} onChange={(event) => setNewJob((value) => ({ ...value, pod: event.target.value }))} /></div>
-            <div className="form-field form-field-wide"><label htmlFor="job-booking">Legacy booking ID (optional)</label><input id="job-booking" value={newJob.legacy_booking_id} onChange={(event) => setNewJob((value) => ({ ...value, legacy_booking_id: event.target.value }))} /></div>
-            {formError && <p className="form-error form-field-wide" role="alert">{formError}</p>}
-            <div className="form-actions form-field-wide"><button className="button button-primary" disabled={saving || addingClient}>{saving ? "Creating job…" : "Create job"}</button></div>
-          </form>
-        </section>
-      )}
       <section className="panel jobs-panel">
         <form className="job-filter-form" onSubmit={submitSearch}>
-          <label className="job-search" htmlFor="job-search"><span aria-hidden="true">⌕</span><input id="job-search" placeholder="Job number, booking, BL, container or client" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /><button className="button button-primary" type="submit">Search</button></label>
-          <label className="filter-field" htmlFor="operational-filter">Status<select id="operational-filter" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{["new", "booked", "in_transit", "at_port", "arrived", "delivered", "closed", "cancelled"].map((item) => <option key={item} value={item}>{formatStatus(item)}</option>)}</select></label>
-          <label className="filter-field" htmlFor="financial-filter">Financial status<select id="financial-filter" value={financialStatus} onChange={(event) => { setFinancialStatus(event.target.value); setOffset(0); }}><option value="">All financial statuses</option>{["not_invoiced", "invoiced", "partly_paid", "paid", "overdue"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
+          <label className="job-search" htmlFor="job-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="job-search" placeholder={`Search ${field === "container_no" ? "container number" : field === "client" ? "client name" : field === "job_no" ? "job number" : field}`} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} />
+          </label>
+          <label className="filter-field" htmlFor="job-filter">Filter by
+            <select id="job-filter" value={field} onChange={(event) => { setField(event.target.value as typeof field); setOffset(0); }}>
+              <option value="container_no">Container no</option>
+              <option value="client">Client name</option>
+              <option value="destination">Destination</option>
+              <option value="job_no">Job no</option>
+            </select>
+          </label>
+          <button className="button button-secondary" type="submit">Search</button>
+          <Link className="button button-primary" to="/jobs/new">Create job</Link>
         </form>
         {loading && !jobs ? <Loading label="Loading jobs…" /> : error && !jobs ? <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} /> : jobs?.items.length ? (
           <>
             <div className="table-wrap jobs-list-wrap"><table>
-              <thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Operational status</th><th>Financial status</th><th>ETA</th><th>Profit</th><th>Outstanding</th></tr></thead>
+              <thead><tr><th>Job no</th><th>Client</th><th>Shipper</th><th>Destination</th><th>Size</th><th>Vessel</th><th>Status</th></tr></thead>
               <tbody>{jobs.items.map((job) => (
-                <tr key={job.id}>
-                  <td><Link className="table-job-link" to={`/jobs/${job.id}`}>{job.job_number}</Link></td>
+                <tr
+                  key={job.id}
+                  className="clickable-job-row"
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`Open job ${job.job_number}`}
+                  onClick={() => navigate(`/jobs/${job.id}`)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      navigate(`/jobs/${job.id}`);
+                    }
+                  }}
+                >
+                  <td><span className="table-job-link">{job.job_number}</span></td>
                   <td>{job.client_name ?? "—"}</td>
-                  <td>{[job.origin, job.destination].filter(Boolean).join(" → ") || "—"}</td>
-                  <td><StatusBadge status={job.operational_status} /></td>
-                  <td><StatusBadge status={job.financial_status} /></td>
-                  <td>{job.eta ? formatDate(job.eta) : "—"}</td>
-                  <td>{job.profit_incomplete || job.charges_missing_rate
-                    ? <span className="profit-warning">Profit incomplete</span>
-                    : formatMoney(job.profit_base, job.base_currency)}</td>
-                  <td className="outstanding-cell">In {formatMoney(job.outstanding.receivable, job.base_currency)}<small>Out {formatMoney(job.outstanding.payable, job.base_currency)}</small></td>
+                  <td>{job.shipper_name ?? "—"}</td>
+                  <td>{job.destination ?? "—"}</td>
+                  <td>{job.size_summary ?? "—"}</td>
+                  <td>{job.vessel_name ?? "—"}</td>
+                  <td><StatusBadge status={job.operational_status} label={job.status_label} /></td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -424,140 +323,317 @@ function JobsPage() {
               <div><button className="page-button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - jobs.limit))}>Previous</button><button className="page-button" disabled={offset + jobs.items.length >= jobs.total || loading} onClick={() => setOffset(offset + jobs.limit)}>Next</button></div>
             </div>
           </>
-        ) : loading ? <Loading label="Refreshing jobs…" /> : <EmptyState title="No jobs found" body={search || status || financialStatus ? "Try another search or clear a filter." : "Create a job to start tracking shipments."} />}
+        ) : loading ? <Loading label="Refreshing jobs…" /> : <EmptyState title="No jobs found" body={search ? "Try another search." : "Create a job to start tracking shipments."} />}
+      </section>
+    </>
+  );
+}
+
+function CreateJobPage() {
+  const navigate = useNavigate();
+  const containerCountRef = useRef<HTMLInputElement>(null);
+  const [clients, setClients] = useState<Party[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [shipperName, setShipperName] = useState("");
+  const [destination, setDestination] = useState("");
+  const [containerCount, setContainerCount] = useState("1");
+  const [containerSize, setContainerSize] = useState<"" | "20" | "40">("");
+  const [shippingLineName, setShippingLineName] = useState("");
+  const [addingClient, setAddingClient] = useState(false);
+  const [newClientName, setNewClientName] = useState("");
+  const [newClientPhone, setNewClientPhone] = useState("");
+  const [newClientEmail, setNewClientEmail] = useState("");
+  const [loadingClients, setLoadingClients] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    api.parties("client")
+      .then((response) => { if (mounted) setClients(response.items); })
+      .catch((reason: unknown) => {
+        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load clients.");
+      })
+      .finally(() => { if (mounted) setLoadingClients(false); });
+    return () => { mounted = false; };
+  }, []);
+
+  async function saveClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!newClientName.trim()) {
+      setError("Enter a client name.");
+      return;
+    }
+    try {
+      const client = await api.createParty({
+        name: newClientName.trim(),
+        types: ["client"],
+        phone: newClientPhone.trim() || undefined,
+        email: newClientEmail.trim() || undefined,
+      });
+      setClients((items) => [...items, client].sort((left, right) => left.name.localeCompare(right.name)));
+      setClientId(client.id);
+      setNewClientName("");
+      setNewClientPhone("");
+      setNewClientEmail("");
+      setAddingClient(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not add this client.");
+    }
+  }
+
+  async function submitJob(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!containerSize) {
+      setError("Choose a container size.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const created = await api.createJob({
+        client_id: clientId,
+        shipper_name: shipperName.trim(),
+        destination: destination.trim(),
+        container_count: Number(containerCount),
+        container_size: containerSize,
+        shipping_line_name: shippingLineName.trim(),
+      });
+      navigate(`/jobs/${created.id}`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create this job.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="page-title-row">
+        <div><p className="eyebrow">OPERATIONS</p><h1>Create job</h1><p className="intro-copy">Add the shipment details to start tracking.</p></div>
+      </div>
+      <section className="panel create-job-card">
+        {addingClient && (
+          <form className="quick-client create-client-form" onSubmit={(event) => void saveClient(event)}>
+            <label htmlFor="new-client-name">Client name</label>
+            <input id="new-client-name" required value={newClientName} onChange={(event) => setNewClientName(event.target.value)} />
+            <div className="quick-client-row">
+              <div><label htmlFor="new-client-phone">Phone (optional)</label><input id="new-client-phone" value={newClientPhone} onChange={(event) => setNewClientPhone(event.target.value)} /></div>
+              <div><label htmlFor="new-client-email">Email (optional)</label><input id="new-client-email" type="email" value={newClientEmail} onChange={(event) => setNewClientEmail(event.target.value)} /></div>
+            </div>
+            <button className="button button-secondary" type="submit">Save client</button>
+          </form>
+        )}
+        <form className="create-job-form" onSubmit={(event) => void submitJob(event)}>
+          <div className="form-field form-field-wide">
+            <label htmlFor="new-job-client">Client</label>
+            <div className="client-picker">
+              <select id="new-job-client" required value={clientId} onChange={(event) => setClientId(event.target.value)} disabled={loadingClients}>
+                <option value="">{loadingClients ? "Loading clients…" : "Choose a client"}</option>
+                {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+              </select>
+              <button className="button button-secondary" type="button" onClick={() => { setAddingClient((value) => !value); setError(""); }}>
+                {addingClient ? "Cancel" : "Add client"}
+              </button>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="new-job-shipper">Shipper name</label>
+            <input id="new-job-shipper" required value={shipperName} onChange={(event) => setShipperName(event.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="new-job-destination">Destination</label>
+            <input id="new-job-destination" required value={destination} onChange={(event) => setDestination(event.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="new-job-size">Size</label>
+            <div className="container-size-picker">
+              <input
+                ref={containerCountRef}
+                aria-label="Container count"
+                type="number"
+                min="1"
+                max="999"
+                step="1"
+                required
+                value={containerCount}
+                onChange={(event) => setContainerCount(event.target.value)}
+              />
+              <span aria-hidden="true">x</span>
+              <select
+                id="new-job-size"
+                required
+                value={containerSize}
+                onChange={(event) => {
+                  setContainerSize(event.target.value as "" | "20" | "40");
+                  containerCountRef.current?.focus();
+                }}
+              >
+                <option value="">Choose size</option>
+                <option value="20">20</option>
+                <option value="40">40</option>
+              </select>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="new-job-line">Shipping line name</label>
+            <input id="new-job-line" required value={shippingLineName} onChange={(event) => setShippingLineName(event.target.value)} />
+          </div>
+          {error && <p className="form-error form-field-wide" role="alert">{error}</p>}
+          <div className="create-job-actions form-field-wide">
+            <Link className="button button-secondary" to="/jobs">Cancel</Link>
+            <button className="button button-primary" disabled={saving || loadingClients || addingClient}>{saving ? "Saving…" : "Save job"}</button>
+          </div>
+        </form>
       </section>
     </>
   );
 }
 
 function DashboardPage() {
-  const [data, setData] = useState<Dashboard | null>(null);
+  const [data, setData] = useState<HomeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [busyReminder, setBusyReminder] = useState<string | null>(null);
-  const [actionMessage, setActionMessage] = useState("");
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError("");
-    api.dashboard()
-      .then((dashboard) => { if (mounted) setData(dashboard); })
+    api.home()
+      .then((home) => { if (mounted) setData(home); })
       .catch((reason: unknown) => {
-        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load the dashboard.");
+        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load shipments.");
       })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [refresh]);
 
-  async function updateReminder(reminder: Reminder, action: "done" | "dismiss" | "snooze") {
-    setBusyReminder(reminder.id);
-    setActionMessage("");
-    try {
-      const untilAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      await api.reminder(reminder.id, action, untilAt);
-      setActionMessage(action === "done" ? "Reminder marked done." : action === "snooze" ? "Reminder snoozed for 24 hours." : "Reminder dismissed.");
-      setRefresh((value) => value + 1);
-    } catch (reason) {
-      setActionMessage(reason instanceof Error ? reason.message : "Could not update this reminder.");
-    } finally {
-      setBusyReminder(null);
-    }
-  }
+  const emptyCard = { count: 0, rows: [] as HomeResponse["active_shipments"]["rows"] };
+  const cards = [
+    { key: "active_shipments", title: "Active shipments", data: data?.active_shipments ?? emptyCard },
+    { key: "pending_documentation", title: "Pending documentation", data: data?.pending_documentation ?? emptyCard },
+    { key: "pending_bank_certificates", title: "Pending bank certificates", data: data?.pending_bank_certificates ?? emptyCard },
+  ] as const;
 
-  if (loading && !data) return <Loading label="Loading dashboard…" />;
-  if (error && !data) return <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} />;
-  if (!data) return null;
-
-  const baseCurrency = data.receivable_payable.currency;
   return (
-    <>
-      <div className="page-title-row">
-        <div><p className="eyebrow">OVERVIEW</p><h1>Dashboard</h1><p className="intro-copy">Your shipments, priorities, and balances at a glance.</p></div>
-        <span className="updated-note">Updated just now</span>
-      </div>
-      {error && <div className="inline-error" role="alert">{error}</div>}
-      <section className="metric-grid" aria-label="Business overview">
-        <Metric label="Active jobs" value={data.active_jobs_total.toLocaleString("en")} note="Currently in progress" />
-        <Metric label="Needs attention" value={data.jobs_needing_attention_total.toLocaleString("en")} note="Shipments with open items" warning={data.jobs_needing_attention_total > 0} />
-        <Metric label="Missing documents" value={data.missing_documents_total.toLocaleString("en")} note="Required paperwork" warning={data.missing_documents_total > 0} />
-        <Metric label="Receivable" value={formatMoney(data.receivable_payable.receivable, baseCurrency)} note={`Outstanding · ${baseCurrency}`} />
-        <Metric label="Payable" value={formatMoney(data.receivable_payable.payable, baseCurrency)} note={`Outstanding · ${baseCurrency}`} />
-        <Metric label="Overdue invoices" value={data.overdue_invoices_total.toLocaleString("en")} note="Issued and unpaid" warning={data.overdue_invoices_total > 0} />
-      </section>
-      <div className="dashboard-columns">
-        <section className="panel">
-          <PanelHeading title="Needs attention" subtitle={`${data.jobs_needing_attention_total} shipments need follow-up`} />
-          {data.jobs_needing_attention.length ? (
-            <ul className="attention-list">
-              {data.jobs_needing_attention.slice(0, 8).map((job) => (
-                <li key={job.job_id}>
-                  <span className={`severity-mark severity-${job.highest_severity ?? "info"}`} aria-label={`${job.highest_severity ?? "info"} priority`} />
-                  <Link to={`/jobs/${job.job_id}`} className="attention-copy">
-                    <strong>{job.job_number}<small>{job.client_name ?? "Client not set"}</small></strong>
-                    <span>{job.reason}</span>
+    <section className="home-dashboard" aria-label="Shipment overview">
+      <h1 className="sr-only">Dashboard</h1>
+      {cards.map(({ key, title, data: card }) => (
+        <article className="home-card" key={key}>
+          <div className="home-card-heading">
+            <h2>{title}</h2>
+            <span className="home-card-count">{loading && !data ? "…" : card.count}</span>
+          </div>
+          {error && !data ? (
+            <div className="home-card-message" role="alert">
+              <span>{error}</span>
+              <button className="text-button" onClick={() => setRefresh((value) => value + 1)}>Retry</button>
+            </div>
+          ) : (
+            <ul className="home-job-list">
+              {card.rows.slice(0, 5).map((job) => (
+                <li key={job.id}>
+                  <Link to={`/jobs/${job.id}`}>
+                    <strong>{job.job_number}</strong>
+                    <span>{job.client_name ?? "—"}</span>
+                    <small>{job.destination ?? "—"}</small>
                   </Link>
-                  <Link className="row-open" to={`/jobs/${job.job_id}`} aria-label={`Open ${job.job_number}`}>Open</Link>
                 </li>
               ))}
+              {card.rows.length === 0 && !loading && <li className="home-card-empty">Nothing pending</li>}
+              {loading && !data && <li className="home-card-empty">Loading shipments…</li>}
             </ul>
-          ) : <EmptyState title="Nothing needs attention" body="Shipments with follow-up items will appear here." />}
-        </section>
-        <section className="panel">
-          <PanelHeading title="Open reminders" subtitle="Take action or review the related job" />
-          {actionMessage && <p className="action-message" role="status">{actionMessage}</p>}
-          {data.open_reminders.length ? (
-            <ul className="reminder-list">
-              {data.open_reminders.slice(0, 6).map((reminder) => (
-                <li key={reminder.id}>
-                  <div className="reminder-heading">
-                    <span className={`severity-tag severity-${reminder.severity}`}>{reminder.severity}</span>
-                    <Link to={`/jobs/${reminder.job_id}`}>{reminder.job_number}</Link>
-                    <time>{formatDate(reminder.due_at)}</time>
-                  </div>
-                  <p>{reminder.message}</p>
-                  <div className="reminder-actions">
-                    <button disabled={busyReminder === reminder.id} onClick={() => void updateReminder(reminder, "done")}>Done</button>
-                    <button disabled={busyReminder === reminder.id} onClick={() => void updateReminder(reminder, "snooze")}>Snooze 1 day</button>
-                    <button disabled={busyReminder === reminder.id} onClick={() => void updateReminder(reminder, "dismiss")}>Dismiss</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState title="No open reminders" body="You’re up to date with your follow-ups." />}
-        </section>
-      </div>
-      <section className="panel table-panel">
-        <PanelHeading title="Jobs" subtitle="Recent shipments and profit status" />
-        {data.job_profit.length ? (
-          <div className="table-wrap"><table>
-            <thead><tr><th>Job</th><th>Client</th><th>Route</th><th>Status</th><th>Profit</th></tr></thead>
-            <tbody>{data.job_profit.slice(0, 10).map((job) => (
-              <tr key={job.job_id}>
-                <td><Link className="table-job-link" to={`/jobs/${job.job_id}`}>{job.job_number}</Link></td>
-                <td>{job.client_name ?? "—"}</td>
-                <td>{[job.origin, job.destination].filter(Boolean).join(" → ") || "—"}</td>
-                <td><StatusBadge status={job.operational_status} /></td>
-                <td>{job.profit_incomplete || job.charges_missing_rate
-                  ? <span className="profit-warning">Profit incomplete</span>
-                  : formatMoney(job.profit_base, baseCurrency)}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        ) : <EmptyState title="No jobs yet" body="Create a job to start tracking shipments." />}
-      </section>
-    </>
+          )}
+        </article>
+      ))}
+    </section>
   );
 }
 
-function Metric({ label, value, note, warning = false }: { label: string; value: string; note: string; warning?: boolean }) {
+function AccountsPage() {
+  const [summary, setSummary] = useState<AccountsSummary | null>(null);
+  const [jobs, setJobs] = useState<AccountsJob[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    setError("");
+    Promise.all([api.accountsSummary(), api.accountsJobs()])
+      .then(([accountsSummary, accountsJobList]) => {
+        if (!mounted) return;
+        setSummary(accountsSummary);
+        setJobs(accountsJobList.items);
+      })
+      .catch((reason: unknown) => {
+        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load accounts.");
+      })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [refresh]);
+
+  if (loading && !summary) return <Loading label="Loading accounts…" />;
+  if (error && !summary) return <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} />;
+  if (!summary) return null;
+
   return (
-    <article className={`metric-card${warning ? " metric-warning" : ""}`}>
-      <div className="metric-label"><span>{label}</span><span className="metric-dot" aria-hidden="true" /></div>
-      <strong className="metric-value">{value}</strong>
-      <span className="metric-note">{note}</span>
-    </article>
+    <>
+      <div className="page-title-row">
+        <div><p className="eyebrow">FINANCE</p><h1>Accounts</h1><p className="intro-copy">Outstanding balances and job-level profit.</p></div>
+      </div>
+      {error && <div className="inline-error" role="alert">{error}</div>}
+      <section className="metric-grid accounts-metrics" aria-label="Account balances">
+        {[
+          ["Receivable", formatMoney(summary.total_receivable_pkr, "PKR"), "Outstanding"],
+          ["Payable", formatMoney(summary.total_payable_pkr, "PKR"), "Outstanding"],
+          ["Overdue invoices", formatMoney(summary.overdue_invoices.total_pkr, "PKR"), `${summary.overdue_invoices.count} invoices`],
+        ].map(([label, amount, note]) => (
+          <article className="metric-card" key={label}>
+            <div className="metric-label"><span>{label}</span></div>
+            <strong className="metric-value">{amount}</strong>
+            <span className="metric-note">{note}</span>
+          </article>
+        ))}
+      </section>
+      <section className="panel account-panel">
+        <PanelHeading title="Overdue invoices" subtitle="Issued invoices past their due date with a balance." />
+        {summary.overdue_invoices.rows.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Invoice</th><th>Job</th><th>Client</th><th>Due date</th><th>Balance</th></tr></thead>
+              <tbody>{summary.overdue_invoices.rows.map((invoice) => (
+                <tr key={invoice.invoice_number}>
+                  <td>{invoice.invoice_number}</td><td>{invoice.job_number}</td><td>{invoice.client_name ?? "—"}</td>
+                  <td>{formatDate(invoice.due_date)}</td><td>{formatMoney(invoice.balance_pkr, "PKR")}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <EmptyState title="No overdue invoices" body="Issued invoices with a past due date will appear here." />}
+      </section>
+      <section className="panel account-panel">
+        <PanelHeading title="Active jobs" subtitle="Receivables, payables, and profit completeness." />
+        {jobs.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Job</th><th>Client</th><th>Destination</th><th>Receivable</th><th>Payable</th><th>Profit</th></tr></thead>
+              <tbody>{jobs.map((job) => (
+                <tr key={job.id}>
+                  <td><Link className="table-job-link" to={`/jobs/${job.id}`}>{job.job_number}</Link></td>
+                  <td>{job.client_name ?? "—"}</td><td>{job.destination ?? "—"}</td>
+                  <td>{formatMoney(job.receivable_pkr, "PKR")}</td><td>{formatMoney(job.payable_pkr, "PKR")}</td>
+                  <td>{job.profit_incomplete ? <span className="profit-warning">Incomplete</span> : formatMoney(job.profit_pkr, "PKR")}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <EmptyState title="No active jobs" body="Active shipments will appear here." />}
+      </section>
+    </>
   );
 }
 
@@ -565,8 +641,8 @@ function PanelHeading({ title, subtitle }: { title: string; subtitle: string }) 
   return <div className="panel-heading"><div><h2>{title}</h2><p>{subtitle}</p></div></div>;
 }
 
-function StatusBadge({ status }: { status: string }) {
-  return <span className={`status-badge status-${status}`}>{formatStatus(status)}</span>;
+function StatusBadge({ status, label }: { status: string; label?: string }) {
+  return <span className={`status-badge status-${status}`}>{label ?? formatStatus(status)}</span>;
 }
 
 const OPERATIONAL_STATUS_LABELS: Record<string, string> = {
