@@ -397,7 +397,7 @@ function JobsPage() {
       <section className="panel jobs-panel">
         <form className="job-filter-form" onSubmit={submitSearch}>
           <label className="job-search" htmlFor="job-search"><span aria-hidden="true">⌕</span><input id="job-search" placeholder="Job number, booking, BL, container or client" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /><button className="button button-primary" type="submit">Search</button></label>
-          <label className="filter-field" htmlFor="operational-filter">Status<select id="operational-filter" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{["new", "booked", "in_transit", "arrived", "delivered", "closed", "cancelled"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
+          <label className="filter-field" htmlFor="operational-filter">Status<select id="operational-filter" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{["new", "booked", "in_transit", "at_port", "arrived", "delivered", "closed", "cancelled"].map((item) => <option key={item} value={item}>{formatStatus(item)}</option>)}</select></label>
           <label className="filter-field" htmlFor="financial-filter">Financial status<select id="financial-filter" value={financialStatus} onChange={(event) => { setFinancialStatus(event.target.value); setOffset(0); }}><option value="">All financial statuses</option>{["not_invoiced", "invoiced", "partly_paid", "paid", "overdue"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
         </form>
         {loading && !jobs ? <Loading label="Loading jobs…" /> : error && !jobs ? <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} /> : jobs?.items.length ? (
@@ -566,7 +566,17 @@ function PanelHeading({ title, subtitle }: { title: string; subtitle: string }) 
 }
 
 function StatusBadge({ status }: { status: string }) {
-  return <span className={`status-badge status-${status}`}>{status.replaceAll("_", " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{formatStatus(status)}</span>;
+}
+
+const OPERATIONAL_STATUS_LABELS: Record<string, string> = {
+  in_transit: "In transit",
+  at_port: "At port",
+  closed: "Loaded",
+};
+
+function formatStatus(status: string) {
+  return OPERATIONAL_STATUS_LABELS[status] ?? status.replaceAll("_", " ");
 }
 
 function EmptyState({ title, body }: { title: string; body: string }) {

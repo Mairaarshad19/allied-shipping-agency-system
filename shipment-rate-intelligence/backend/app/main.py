@@ -256,6 +256,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         status: str | None = Query(default=None, max_length=40),
         financial_status: str | None = Query(default=None, max_length=40),
         client_id: UUID | None = None,
+        container_no: str | None = Query(default=None, max_length=200),
+        client: str | None = Query(default=None, max_length=200),
+        destination: str | None = Query(default=None, max_length=200),
+        job_no: str | None = Query(default=None, max_length=200),
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         db: Database = Depends(get_database),
@@ -271,6 +275,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 client_id,
                 limit,
                 offset,
+                container_no,
+                client,
+                destination,
+                job_no,
             )
         return JSONResponse(content=json_safe(result))
 

@@ -191,6 +191,10 @@ def search_jobs(
     client_id: UUID | None,
     limit: int,
     offset: int,
+    container_no: str | None = None,
+    client: str | None = None,
+    destination: str | None = None,
+    job_no: str | None = None,
 ) -> dict[str, Any]:
     rows = _rows(
         connection,
@@ -199,6 +203,19 @@ def search_jobs(
             SELECT j.id, j.job_number, j.client_id, p.name AS client_name, o.base_currency,
                    j.origin, j.destination, j.pol, j.pod,
                    j.operational_status, j.financial_status, j.version,
+                   CASE j.operational_status
+                     WHEN 'in_transit' THEN 'In transit'
+                     WHEN 'at_port' THEN 'At port'
+                     WHEN 'closed' THEN 'Loaded'
+                     ELSE initcap(replace(j.operational_status, '_', ' '))
+                   END AS status_label,
+                   shipper.name AS shipper_name,
+                   CASE WHEN j.container_count IS NOT NULL AND j.container_size IS NOT NULL
+                     THEN j.container_count::text || ' x ' || j.container_size
+                     ELSE NULL
+                   END AS size_summary,
+                   vessel.vessel_name,
+                   j.created_at,
                    eta.eta,
                    profit.profit_base, profit.profit_incomplete, profit.charges_missing_rate,
                    outstanding.receivable_base, outstanding.payable_base,
@@ -211,6 +228,20 @@ def search_jobs(
             LEFT JOIN job_profit profit ON profit.org_id = j.org_id AND profit.job_id = j.id
             LEFT JOIN job_outstanding outstanding ON outstanding.org_id = j.org_id AND outstanding.job_id = j.id
             LEFT JOIN job_attention attention ON attention.org_id = j.org_id AND attention.job_id = j.id
+            LEFT JOIN LATERAL (
+                SELECT linked_shipper.name
+                FROM job_parties jp
+                JOIN parties linked_shipper ON linked_shipper.org_id = jp.org_id AND linked_shipper.id = jp.party_id
+                WHERE jp.org_id = j.org_id AND jp.job_id = j.id AND jp.role = 'shipper'
+                ORDER BY lower(linked_shipper.name), jp.party_id
+                LIMIT 1
+            ) shipper ON true
+            LEFT JOIN LATERAL (
+                SELECT v.vessel_name FROM voyages v
+                WHERE v.org_id = j.org_id AND v.job_id = j.id
+                ORDER BY v.created_at DESC, v.id DESC
+                LIMIT 1
+            ) vessel ON true
             LEFT JOIN LATERAL (
                 SELECT max(v.eta) AS eta FROM voyages v
                 WHERE v.org_id = j.org_id AND v.job_id = j.id
@@ -234,9 +265,17 @@ def search_jobs(
                       AND lower(coalesce(c.container_number, '')) LIKE '%%' || lower(%s) || '%%'
                 )
               )
+              AND (%s::text IS NULL OR EXISTS (
+                    SELECT 1 FROM containers c
+                    WHERE c.org_id = j.org_id AND c.job_id = j.id
+                      AND lower(coalesce(c.container_number, '')) LIKE '%%' || lower(%s) || '%%'
+              ))
+              AND (%s::text IS NULL OR lower(coalesce(p.name, '')) LIKE '%%' || lower(%s) || '%%')
+              AND (%s::text IS NULL OR lower(coalesce(j.destination, '')) LIKE '%%' || lower(%s) || '%%')
+              AND (%s::text IS NULL OR lower(j.job_number) LIKE '%%' || lower(%s) || '%%')
         )
         SELECT * FROM matching
-        ORDER BY job_number, id
+        ORDER BY (operational_status IN ('closed', 'cancelled')) ASC, created_at DESC, id DESC
         LIMIT %s OFFSET %s
         """,
         (
@@ -245,12 +284,17 @@ def search_jobs(
             financial_status, financial_status,
             client_id, client_id,
             query, query, query, query, query,
+            container_no, container_no,
+            client, client,
+            destination, destination,
+            job_no, job_no,
             limit, offset,
         ),
     )
     total = int(rows[0]["total_count"]) if rows else 0
     for row in rows:
         row.pop("total_count", None)
+        row.pop("created_at", None)
         row["outstanding"] = {
             "receivable": row.pop("receivable_base"),
             "payable": row.pop("payable_base"),

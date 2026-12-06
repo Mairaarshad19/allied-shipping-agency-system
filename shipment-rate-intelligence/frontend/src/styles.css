@@ -142,7 +142,7 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .table-wrap tbody tr:last-child td { border-bottom: 0; }
 .table-job-link { color: #2873c8; font-weight: 700; }
 .status-badge { display: inline-flex; padding: 4px 7px; border-radius: 10px; background: #eff3f8; color: #68778d; font-size: 8px; text-transform: capitalize; white-space: nowrap; }
-.status-in_transit, .status-booked { background: #edf5ff; color: #3172bc; }
+.status-in_transit, .status-at_port, .status-booked { background: #edf5ff; color: #3172bc; }
 .status-arrived, .status-delivered, .status-closed { background: #eaf6ef; color: #37805d; }
 .status-cancelled { background: #fff0ef; color: #b9504a; }
 .profit-warning { display: inline-flex; padding: 4px 7px; border-radius: 9px; background: #fff5df; color: #98701e; font-size: 9px; white-space: nowrap; }

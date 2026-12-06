@@ -22,12 +22,57 @@ class WriteModel(BaseModel):
 class JobCreate(WriteModel):
     client_id: UUID
     mode: Literal["sea", "air", "road"] = "sea"
-    direction: Literal["import", "export"]
+    direction: Literal["import", "export"] = "import"
     origin: str | None = Field(default=None, max_length=200)
-    destination: str | None = Field(default=None, max_length=200)
+    destination: str = Field(min_length=1, max_length=200)
     pol: str | None = Field(default=None, max_length=200)
     pod: str | None = Field(default=None, max_length=200)
     legacy_booking_id: str | None = Field(default=None, max_length=200)
+    shipper_name: str | None = Field(default=None, max_length=200)
+    shipping_line_name: str | None = Field(default=None, max_length=200)
+    container_count: int | None = None
+    container_size: str | None = None
+
+    @model_validator(mode="after")
+    def validate_shipping_details(self):
+        self.destination = self.destination.strip()
+        if not self.destination.strip():
+            raise ValueError("Destination cannot be blank.")
+        if self.container_count is not None and not 1 <= self.container_count <= 999:
+            raise ValueError("Container count must be between 1 and 999.")
+        if self.container_size is not None:
+            self.container_size = self.container_size.strip()
+            if self.container_size not in {"20", "40"}:
+                raise ValueError("Container size must be 20 or 40.")
+        for field in ("shipper_name", "shipping_line_name"):
+            value = getattr(self, field)
+            if value is not None:
+                value = value.strip()
+                if not value:
+                    raise ValueError("Party names cannot be blank.")
+                setattr(self, field, value)
+        return self
+
+
+class JobStatusUpdate(BaseModel):
+    status: str
+
+    @model_validator(mode="after")
+    def validate_status(self):
+        if self.status not in {"in_transit", "at_port", "loaded"}:
+            raise ValueError("Status must be in_transit, at_port, or loaded.")
+        return self
+
+
+class JobVesselUpdate(BaseModel):
+    vessel_name: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_vessel_name(self):
+        self.vessel_name = self.vessel_name.strip()
+        if not self.vessel_name:
+            raise ValueError("Vessel name cannot be blank.")
+        return self
 
 
 class JobPatch(WriteModel):
@@ -36,7 +81,9 @@ class JobPatch(WriteModel):
     destination: str | None = Field(default=None, max_length=200)
     pol: str | None = Field(default=None, max_length=200)
     pod: str | None = Field(default=None, max_length=200)
-    operational_status: Literal["new", "booked", "in_transit", "arrived", "delivered", "closed", "cancelled"] | None = None
+    operational_status: (
+        Literal["new", "booked", "in_transit", "at_port", "arrived", "delivered", "closed", "cancelled"] | None
+    ) = None
     notes: str | None = Field(default=None, max_length=5000)
 
     @model_validator(mode="after")
@@ -204,6 +251,33 @@ def _job(connection, org_id: UUID, job_id: UUID, lock: bool = False):
     return row
 
 
+def _find_or_create_party(connection, org_id: UUID, name: str, party_type: str):
+    return connection.execute(
+        """
+        INSERT INTO parties AS existing_party (org_id, name, party_types)
+        VALUES (%s, %s, ARRAY[%s]::text[])
+        ON CONFLICT (org_id, lower(name)) WHERE deleted_at IS NULL
+        DO UPDATE SET party_types = (
+            SELECT array_agg(DISTINCT party_type ORDER BY party_type)
+            FROM unnest(existing_party.party_types || EXCLUDED.party_types) AS party_types(party_type)
+        )
+        RETURNING id
+        """,
+        (org_id, name, party_type),
+    ).fetchone()["id"]
+
+
+def _link_job_party(connection, org_id: UUID, job_id: UUID, party_id: UUID, role: str):
+    connection.execute(
+        """
+        INSERT INTO job_parties (org_id, job_id, party_id, role)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (job_id, party_id, role) DO NOTHING
+        """,
+        (org_id, job_id, party_id, role),
+    )
+
+
 def _outbox(connection, org_id: UUID, event_type: str, aggregate_type: str, aggregate_id: UUID, payload: dict[str, Any]):
     connection.execute(
         "INSERT INTO outbox_events (org_id, event_type, aggregate_type, aggregate_id, payload) "
@@ -236,15 +310,31 @@ def create_job(
             raise HTTPException(status_code=404, detail="Client not found.")
         row = connection.execute(
             """
-            INSERT INTO jobs (org_id, client_id, mode, direction, origin, destination, pol, pod, created_by)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO jobs (
+                org_id, client_id, mode, direction, origin, destination, pol, pod,
+                operational_status, container_count, container_size, created_by
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'at_port', %s, %s, %s)
             RETURNING id, job_number, version, operational_status, financial_status
             """,
             (
                 claims.org_id, body.client_id, body.mode, body.direction, body.origin,
-                body.destination, body.pol, body.pod, claims.user_id,
+                body.destination, body.pol, body.pod, body.container_count,
+                body.container_size, claims.user_id,
             ),
         ).fetchone()
+        if body.shipper_name:
+            shipper_id = _find_or_create_party(connection, claims.org_id, body.shipper_name, "shipper")
+            _link_job_party(connection, claims.org_id, row["id"], shipper_id, "shipper")
+        if body.shipping_line_name:
+            shipping_line_id = _find_or_create_party(
+                connection, claims.org_id, body.shipping_line_name, "shipping_line"
+            )
+            _link_job_party(connection, claims.org_id, row["id"], shipping_line_id, "shipping_line")
+        connection.execute(
+            "INSERT INTO job_operations (org_id, job_id) VALUES (%s, %s)",
+            (claims.org_id, row["id"]),
+        )
         if body.legacy_booking_id:
             connection.execute(
                 "INSERT INTO job_references (org_id, job_id, reference_type, reference_value) "
@@ -280,6 +370,62 @@ def update_job(job_id: UUID, body: JobPatch, request: Request):
         if row is None:
             raise HTTPException(status_code=409, detail="The job was changed by someone else. Reload and try again.")
         _outbox(connection, claims.org_id, "job.updated", "job", job_id, {"version": row["version"]})
+    return JSONResponse(content=json_safe(dict(row)))
+
+
+@router.patch("/jobs/{job_id}/status")
+def update_job_status(job_id: UUID, body: JobStatusUpdate, request: Request):
+    db, claims = _context(request)
+    status = "closed" if body.status == "loaded" else body.status
+    with _transaction(db, claims, request, None) as connection:
+        _job(connection, claims.org_id, job_id, lock=True)
+        row = connection.execute(
+            """
+            UPDATE jobs
+            SET operational_status = %s, version = version + 1
+            WHERE org_id = %s AND id = %s
+            RETURNING id, job_number, version, operational_status
+            """,
+            (status, claims.org_id, job_id),
+        ).fetchone()
+        _outbox(connection, claims.org_id, "job.status.updated", "job", job_id, {"status": status})
+    return JSONResponse(content=json_safe(dict(row)))
+
+
+@router.patch("/jobs/{job_id}/vessel")
+def update_job_vessel(job_id: UUID, body: JobVesselUpdate, request: Request):
+    db, claims = _context(request)
+    with _transaction(db, claims, request, None) as connection:
+        _job(connection, claims.org_id, job_id, lock=True)
+        voyage = connection.execute(
+            """
+            SELECT id FROM voyages
+            WHERE org_id = %s AND job_id = %s
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            FOR UPDATE
+            """,
+            (claims.org_id, job_id),
+        ).fetchone()
+        if voyage is None:
+            row = connection.execute(
+                """
+                INSERT INTO voyages (org_id, job_id, vessel_name)
+                VALUES (%s, %s, %s)
+                RETURNING id, vessel_name
+                """,
+                (claims.org_id, job_id, body.vessel_name),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                """
+                UPDATE voyages SET vessel_name = %s
+                WHERE org_id = %s AND id = %s
+                RETURNING id, vessel_name
+                """,
+                (body.vessel_name, claims.org_id, voyage["id"]),
+            ).fetchone()
+        _outbox(connection, claims.org_id, "job.vessel.updated", "job", job_id, dict(row))
     return JSONResponse(content=json_safe(dict(row)))
 
 

@@ -935,8 +935,14 @@ function MoneyLine({ label, value, currency, strong = false }: { label: string; 
 }
 
 function StatusBadge({ status }: { status: string }) {
-  return <span className={`status-badge status-${status}`}>{status.replaceAll("_", " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{OPERATIONAL_STATUS_LABELS[status] ?? status.replaceAll("_", " ")}</span>;
 }
+
+const OPERATIONAL_STATUS_LABELS: Record<string, string> = {
+  in_transit: "In transit",
+  at_port: "At port",
+  closed: "Loaded",
+};
 
 function EmptyState({ title, body }: { title: string; body: string }) {
   return <div className="empty-state"><span aria-hidden="true">—</span><strong>{title}</strong><p>{body}</p></div>;
