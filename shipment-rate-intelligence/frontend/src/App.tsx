@@ -12,6 +12,7 @@ import {
   ApiError,
   api,
   type AccountsJob,
+  type AccountsJobDetail,
   type AccountsSummary,
   type CurrentUser,
   type HomeResponse,
@@ -23,7 +24,6 @@ import ReportsPage from "./ReportsPage";
 import JobPage from "./JobPage";
 import JobWorkspacePage from "./JobWorkspacePage";
 import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
-import { formatMoney } from "./money";
 import { BrandMark, Icon, type IconName } from "./Icon";
 
 type AuthState = {
@@ -560,6 +560,13 @@ function AccountsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [overdueOpen, setOverdueOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [jobDetail, setJobDetail] = useState<AccountsJobDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailRefresh, setDetailRefresh] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -578,9 +585,36 @@ function AccountsPage() {
     return () => { mounted = false; };
   }, [refresh]);
 
+  useEffect(() => {
+    if (!selectedJobId) {
+      setJobDetail(null);
+      setDetailLoading(false);
+      setDetailError("");
+      return;
+    }
+    let mounted = true;
+    setJobDetail(null);
+    setDetailLoading(true);
+    setDetailError("");
+    api.accountsJob(selectedJobId)
+      .then((detail) => { if (mounted) setJobDetail(detail); })
+      .catch((reason: unknown) => {
+        if (mounted) setDetailError(reason instanceof Error ? reason.message : "Could not load job account details.");
+      })
+      .finally(() => { if (mounted) setDetailLoading(false); });
+    return () => { mounted = false; };
+  }, [selectedJobId, detailRefresh]);
+
   if (loading && !summary) return <Loading label="Loading accounts…" />;
   if (error && !summary) return <ErrorPanel message={error} onRetry={() => setRefresh((value) => value + 1)} />;
   if (!summary) return null;
+
+  const query = search.trim().toLocaleLowerCase();
+  const filteredJobs = jobs.filter((job) =>
+    `${job.job_number} ${job.client_name ?? ""} ${job.destination ?? ""}`
+      .toLocaleLowerCase()
+      .includes(query),
+  );
 
   return (
     <>
@@ -589,52 +623,115 @@ function AccountsPage() {
       </div>
       {error && <div className="inline-error" role="alert">{error}</div>}
       <section className="metric-grid accounts-metrics" aria-label="Account balances">
-        {[
-          ["Receivable", formatMoney(summary.total_receivable_pkr, "PKR"), "Outstanding"],
-          ["Payable", formatMoney(summary.total_payable_pkr, "PKR"), "Outstanding"],
-          ["Overdue invoices", formatMoney(summary.overdue_invoices.total_pkr, "PKR"), `${summary.overdue_invoices.count} invoices`],
-        ].map(([label, amount, note]) => (
-          <article className="metric-card" key={label}>
-            <div className="metric-label"><span>{label}</span></div>
-            <strong className="metric-value">{amount}</strong>
-            <span className="metric-note">{note}</span>
-          </article>
-        ))}
+        <article className="metric-card">
+          <div className="metric-label"><span>Total receivable</span></div>
+          <strong className="metric-value">{summary.total_receivable_pkr}</strong>
+          <span className="metric-note">Outstanding</span>
+        </article>
+        <article className="metric-card">
+          <div className="metric-label"><span>Total payable</span></div>
+          <strong className="metric-value">{summary.total_payable_pkr}</strong>
+          <span className="metric-note">Outstanding</span>
+        </article>
+        <button
+          type="button"
+          className="metric-card accounts-overdue-trigger"
+          aria-expanded={overdueOpen}
+          onClick={() => setOverdueOpen((open) => !open)}
+        >
+          <span className="metric-label"><span>Overdue invoices</span></span>
+          <strong className="metric-value">{summary.overdue_invoices.total_pkr}</strong>
+          <span className="metric-note">{summary.overdue_invoices.count} invoices · {overdueOpen ? "Hide list" : "View list"}</span>
+        </button>
       </section>
-      <section className="panel account-panel">
-        <PanelHeading title="Overdue invoices" subtitle="Issued invoices past their due date with a balance." />
-        {summary.overdue_invoices.rows.length ? (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Invoice</th><th>Job</th><th>Client</th><th>Due date</th><th>Balance</th></tr></thead>
-              <tbody>{summary.overdue_invoices.rows.map((invoice) => (
-                <tr key={invoice.invoice_number}>
-                  <td>{invoice.invoice_number}</td><td>{invoice.job_number}</td><td>{invoice.client_name ?? "—"}</td>
-                  <td>{formatDate(invoice.due_date)}</td><td>{formatMoney(invoice.balance_pkr, "PKR")}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        ) : <EmptyState title="No overdue invoices" body="Issued invoices with a past due date will appear here." />}
-      </section>
+      {overdueOpen && (
+        <section className="panel account-panel" id="accounts-overdue-list">
+          <PanelHeading title="Overdue invoices" subtitle="Issued invoices past their due date with a balance." />
+          {summary.overdue_invoices.rows.length ? (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Invoice no</th><th>Job</th><th>Client</th><th>Due date</th><th>Balance</th></tr></thead>
+                <tbody>{summary.overdue_invoices.rows.map((invoice, index) => (
+                  <tr key={`${invoice.invoice_number}-${index}`}>
+                    <td>{invoice.invoice_number}</td><td>{invoice.job_number}</td><td>{invoice.client_name ?? "—"}</td>
+                    <td>{formatDate(invoice.due_date)}</td><td>{invoice.balance_pkr}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <EmptyState title="No overdue invoices" body="Issued invoices with a past due date will appear here." />}
+        </section>
+      )}
       <section className="panel account-panel">
         <PanelHeading title="Active jobs" subtitle="Receivables, payables, and profit completeness." />
-        {jobs.length ? (
+        <label className="accounts-search">
+          <span>Search active jobs</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Job no, client, or destination"
+          />
+        </label>
+        {filteredJobs.length ? (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Job</th><th>Client</th><th>Destination</th><th>Receivable</th><th>Payable</th><th>Profit</th></tr></thead>
-              <tbody>{jobs.map((job) => (
+              <thead><tr><th>Job no</th><th>Client</th><th>Destination</th><th>Payable</th><th>Receivable</th><th>Profit</th></tr></thead>
+              <tbody>{filteredJobs.map((job) => (
                 <tr key={job.id}>
-                  <td><Link className="table-job-link" to={`/jobs/${job.id}`}>{job.job_number}</Link></td>
+                  <td>
+                    <button
+                      type="button"
+                      className="table-job-link accounts-job-open"
+                      aria-expanded={selectedJobId === job.id}
+                      onClick={() => setSelectedJobId((current) => current === job.id ? null : job.id)}
+                    >{job.job_number}</button>
+                  </td>
                   <td>{job.client_name ?? "—"}</td><td>{job.destination ?? "—"}</td>
-                  <td>{formatMoney(job.receivable_pkr, "PKR")}</td><td>{formatMoney(job.payable_pkr, "PKR")}</td>
-                  <td>{job.profit_incomplete ? <span className="profit-warning">Incomplete</span> : formatMoney(job.profit_pkr, "PKR")}</td>
+                  <td>{job.payable_pkr}</td><td>{job.receivable_pkr}</td>
+                  <td>{job.profit_incomplete
+                    ? <span className="profit-warning">Profit incomplete</span>
+                    : job.profit_pkr ?? "—"}
+                  </td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
-        ) : <EmptyState title="No active jobs" body="Active shipments will appear here." />}
+        ) : <EmptyState
+          title={jobs.length ? "No matching jobs" : "No active jobs"}
+          body={jobs.length ? "Try a different search." : "Active shipments will appear here."}
+        />}
       </section>
+      {selectedJobId && (
+        <section className="panel account-panel accounts-job-details" aria-labelledby="accounts-job-details-title">
+          {detailLoading && <Loading label="Loading job details…" />}
+          {detailError && (
+            <ErrorPanel message={detailError} onRetry={() => setDetailRefresh((value) => value + 1)} />
+          )}
+          {jobDetail && (
+            <>
+              <div className="accounts-detail-heading">
+                <div><p className="eyebrow">JOB FINANCIALS</p><h2 id="accounts-job-details-title">{jobDetail.job_number}</h2></div>
+                <Link className="button button-primary" to={`/jobs/${selectedJobId}/legacy`}>Open full finance</Link>
+              </div>
+              <div className="accounts-detail-grid">
+                <div><span>Sender</span><strong>{jobDetail.shipper_name ?? "—"}</strong></div>
+                <div><span>Receiver</span><strong>{jobDetail.client_name ?? "—"}</strong></div>
+                <div><span>Status</span><strong>{jobDetail.status}</strong></div>
+                <div><span>Payable</span><strong>{jobDetail.payable_pkr}</strong></div>
+                <div><span>Receivable</span><strong>{jobDetail.receivable_pkr}</strong></div>
+                <div>
+                  <span>Profit</span>
+                  <strong>{jobDetail.profit_incomplete
+                    ? <span className="profit-warning">Profit incomplete</span>
+                    : jobDetail.profit_pkr ?? "—"}
+                  </strong>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

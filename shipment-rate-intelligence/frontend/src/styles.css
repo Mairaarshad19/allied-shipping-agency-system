@@ -201,6 +201,21 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
 .create-client-form { margin: 0 0 18px; }
 .account-panel { margin-bottom: 14px; }
 .account-panel .panel-heading { margin-bottom: 16px; }
+.accounts-overdue-trigger { display: flex; width: 100%; flex-direction: column; align-items: flex-start; text-align: left; cursor: pointer; font: inherit; }
+.accounts-overdue-trigger:hover, .accounts-overdue-trigger:focus-visible { border-color: #9dc2e8; outline: 0; box-shadow: 0 0 0 3px #2473d512; }
+.accounts-search { display: grid; max-width: 430px; gap: 6px; margin: 0 0 14px; color: #79869a; font-size: 10px; font-weight: 600; }
+.accounts-search input { height: 37px; padding: 0 11px; border: 1px solid #e2e7ee; border-radius: 6px; color: #37455b; font-size: 11px; }
+.accounts-search input:focus { border-color: #8db8e8; outline: 3px solid #2473d512; }
+.accounts-job-open { border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }
+.accounts-job-open:hover { text-decoration: underline; }
+.accounts-job-details { margin-top: 14px; }
+.accounts-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 17px; }
+.accounts-detail-heading .eyebrow { margin: 0 0 5px; color: #8794a5; font-size: 9px; font-weight: 700; }
+.accounts-detail-heading h2 { margin: 0; color: #24354d; font-size: 17px; }
+.accounts-detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.accounts-detail-grid > div { display: grid; min-width: 0; gap: 7px; padding: 13px; border: 1px solid #edf1f5; border-radius: 7px; }
+.accounts-detail-grid > div > span { color: #8794a5; font-size: 9px; }
+.accounts-detail-grid strong { overflow-wrap: anywhere; color: #293a52; font-size: 12px; }
 .field-error { color: #ad514a; font-size: 9px; }
 .form-actions { display: flex; justify-content: flex-end; padding-top: 2px; }
 .job-form .form-error { margin: 0; }
@@ -382,6 +397,8 @@ h1 { margin: 0; color: #19283e; font-size: 26px; letter-spacing: -.6px; }
   .role-badge { display: none; }
   .page-content { padding: 20px 13px; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .accounts-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .accounts-detail-heading { align-items: flex-start; flex-direction: column; }
   .report-columns { grid-template-columns: 1fr; }
   .dashboard-columns { grid-template-columns: minmax(0, 1fr); }
   .home-dashboard { grid-template-columns: minmax(0, 1fr); }

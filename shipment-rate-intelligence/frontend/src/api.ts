@@ -184,6 +184,17 @@ export interface AccountsJob {
   profit_incomplete: boolean;
 }
 
+export interface AccountsJobDetail {
+  job_number: string;
+  shipper_name: string | null;
+  client_name: string | null;
+  status: string;
+  payable_pkr: string;
+  receivable_pkr: string;
+  profit_pkr: string | null;
+  profit_incomplete: boolean;
+}
+
 export interface JobOperations {
   bl_status: "draft" | "checking_copy" | "bl_confirmed" | null;
   gp_shared: boolean;
@@ -394,6 +405,7 @@ export const api = {
   home: () => request<HomeResponse>("/home"),
   accountsSummary: () => request<AccountsSummary>("/accounts/summary"),
   accountsJobs: () => request<{ items: AccountsJob[] }>("/accounts/jobs"),
+  accountsJob: (id: string) => request<AccountsJobDetail>(`/accounts/jobs/${encodeURIComponent(id)}`),
   jobs: (params: {
     field: "container_no" | "client" | "destination" | "job_no";
     query: string;
