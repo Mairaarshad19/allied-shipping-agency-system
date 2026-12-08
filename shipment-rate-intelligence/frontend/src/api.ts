@@ -358,17 +358,19 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  uploadDocument: async (id: string, file: File, status: string, notes?: string) => {
-    const response = await fetch(`${API_PREFIX}/documents/${encodeURIComponent(id)}/upload`, {
-      method: "POST", credentials: "include", body: file,
-      headers: { "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name), "X-Version-Status": status, ...(notes ? { "X-Notes": encodeURIComponent(notes) } : {}) },
+  uploadDocument: async (jobId: string, documentId: string, file: File, status: string, notes?: string) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch(`${API_PREFIX}/jobs/${encodeURIComponent(jobId)}/documents/${encodeURIComponent(documentId)}/file`, {
+      method: "POST", credentials: "include", body: formData,
+      headers: { "X-Version-Status": status, ...(notes ? { "X-Notes": encodeURIComponent(notes) } : {}) },
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new ApiError(typeof body.detail === "string" ? body.detail : "Could not upload document.", response.status);
     return body;
   },
-  downloadDocument: async (id: string) => {
-    const response = await fetch(`${API_PREFIX}/document-versions/${encodeURIComponent(id)}/download`, { credentials: "include" });
+  downloadDocument: async (jobId: string, documentId: string) => {
+    const response = await fetch(`${API_PREFIX}/jobs/${encodeURIComponent(jobId)}/documents/${encodeURIComponent(documentId)}/file`, { credentials: "include" });
     if (!response.ok) throw new ApiError("Could not download document file.", response.status);
     return response.blob();
   },

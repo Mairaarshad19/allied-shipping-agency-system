@@ -491,14 +491,14 @@ function Documents({ job, lookups, onChanged }: { job: JobDetail; lookups: Looku
       </form>}
       {message && <p className="form-message" role="status">{message}</p>}
       {job.documents.length ? <div className="document-list">
-        {job.documents.map((document) => <DocumentRow key={document.id} document={document} missing={missing.has(document.document_code)} onChanged={onChanged} />)}
+        {job.documents.map((document) => <DocumentRow key={document.id} jobId={job.id} document={document} missing={missing.has(document.document_code)} onChanged={onChanged} />)}
       </div> : <EmptyState title="No documents added" body="Document file contents stay in your file store; this page records versions and forwarding metadata only." />}
     </section>
   );
 }
 
-function DocumentRow({ document, missing, onChanged }: {
-  document: JobDetail["documents"][number]; missing: boolean; onChanged: () => void;
+function DocumentRow({ jobId, document, missing, onChanged }: {
+  jobId: string; document: JobDetail["documents"][number]; missing: boolean; onChanged: () => void;
 }) {
   const [addingVersion, setAddingVersion] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -510,6 +510,7 @@ function DocumentRow({ document, missing, onChanged }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const versions = document.versions ?? [];
+  const currentVersionNo = versions.reduce((latest, version) => Math.max(latest, version.version_no), 0);
 
   async function saveVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -520,7 +521,7 @@ function DocumentRow({ document, missing, onChanged }: {
     setBusy(true);
     setMessage("");
     try {
-      await api.uploadDocument(document.id, file, status, notes.trim() || undefined);
+      await api.uploadDocument(jobId, document.id, file, status, notes.trim() || undefined);
       setAddingVersion(false);
       setFile(null);
       setNotes("");
@@ -565,7 +566,7 @@ function DocumentRow({ document, missing, onChanged }: {
       </div>
       {versions.length ? <ol className="version-list">{versions.map((version) => (
         <li key={version.id}>
-          <div className="version-top"><strong>Version {version.version_no}: {version.filename}</strong><StatusBadge status={version.status} /><button className="small-action" type="button" onClick={() => void api.downloadDocument(version.id).then(blob => { const url = URL.createObjectURL(blob); const link = globalThis.document.createElement("a"); link.href = url; link.download = version.filename; link.click(); URL.revokeObjectURL(url); }).catch(reason => setMessage(reason instanceof Error ? reason.message : "Could not download file."))}>Download</button></div>
+          <div className="version-top"><strong>Version {version.version_no}: {version.filename}</strong><StatusBadge status={version.status} />{version.version_no === currentVersionNo && <button className="small-action" type="button" onClick={() => void api.downloadDocument(jobId, document.id).then(blob => { const url = URL.createObjectURL(blob); const link = globalThis.document.createElement("a"); link.href = url; link.download = version.filename; link.click(); URL.revokeObjectURL(url); }).catch(reason => setMessage(reason instanceof Error ? reason.message : "Could not download file."))}>Download</button>}</div>
           <span>{version.mime} · {version.size_bytes.toLocaleString("en")} bytes · {formatDateTime(version.created_at)}</span>
           <span className="checksum">{version.sha256}</span>
           {(version.forwards ?? []).map((forwardRecord) => <span key={forwardRecord.id} className="forward-record">Forwarded by {forwardRecord.channel} to {forwardRecord.to_contact ?? "contact"} · {formatDateTime(forwardRecord.forwarded_at)}</span>)}

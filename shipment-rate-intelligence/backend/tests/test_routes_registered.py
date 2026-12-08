@@ -19,3 +19,4 @@ def test_required_routes_are_registered() -> None:
     assert any(path.startswith("/reports") for path in paths)
     assert "/chat/proposals" in paths
     assert "/invoices/{invoice_id}/pdf" in paths
+    assert "/jobs/{job_id}/documents/{document_id}/file" in paths

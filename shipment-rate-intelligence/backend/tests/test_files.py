@@ -205,6 +205,17 @@ def test_upload_rejects_fake_pdf_extension(document_api):
     assert "do not match" in response.json()["detail"]
 
 
+def test_upload_rejects_signature_mismatch_with_extension(document_api):
+    png_content = b"\x89PNG\r\n\x1a\nnot a complete PNG"
+    response = document_api["api"].post(
+        _file_url(document_api),
+        files={"file": ("image.pdf", png_content, "application/pdf")},
+    )
+
+    assert response.status_code == 415
+    assert "do not match" in response.json()["detail"]
+
+
 def test_path_traversal_filename_is_sanitized_for_download(document_api):
     response = document_api["api"].post(
         _file_url(document_api),

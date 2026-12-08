@@ -2,10 +2,10 @@ import hashlib
 import os
 import re
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from ..read_models import json_safe
@@ -21,7 +21,7 @@ _FILE_TYPES = {
 }
 _STORAGE_KEY_PATTERN = re.compile(r"^[0-9a-f]{32}\.bin$")
 _MAX_FILENAME_LENGTH = 500
-_DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+_DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
 def _upload_settings() -> tuple[set[str], int]:
@@ -46,12 +46,12 @@ def _upload_settings() -> tuple[set[str], int]:
 
 
 def _storage_root() -> Path:
-    configured_path = os.getenv("DOCUMENT_STORAGE_DIR")
-    storage_path = (
-        Path(configured_path).expanduser()
-        if configured_path
-        else Path(__file__).resolve().parents[2] / "storage"
+    configured_path = (
+        os.getenv("DOCUMENT_STORAGE_DIR")
+        or os.getenv("STORAGE_LOCAL_PATH")
+        or "/app/storage"
     )
+    storage_path = Path(configured_path).expanduser()
     storage_path.mkdir(parents=True, exist_ok=True)
     return storage_path.resolve(strict=True)
 
@@ -113,6 +113,8 @@ async def upload_document_file(
     document_id: UUID,
     request: Request,
     file: UploadFile = File(...),
+    status: str = Header(default="draft", alias="X-Version-Status"),
+    notes: str | None = Header(default=None, alias="X-Notes"),
 ):
     allowed_types, max_upload_bytes = _upload_settings()
     filename = file.filename
@@ -131,6 +133,10 @@ async def upload_document_file(
         )
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if status not in {"draft", "sent_for_review", "approved", "final"}:
+        raise HTTPException(status_code=422, detail="Invalid document status.")
+    if notes is not None:
+        notes = unquote(notes)[:2000] or None
     if normalized_extension not in allowed_types:
         raise HTTPException(
             status_code=415,
@@ -162,8 +168,8 @@ async def upload_document_file(
             row = connection.execute(
                 """
                 INSERT INTO document_versions
-                    (org_id, document_id, filename, mime, size_bytes, sha256, storage_key, status, uploaded_by)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'draft', %s)
+                    (org_id, document_id, filename, mime, size_bytes, sha256, storage_key, status, uploaded_by, notes)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id, version_no, filename, mime, size_bytes, sha256, status, created_at
                 """,
                 (
@@ -174,7 +180,9 @@ async def upload_document_file(
                     len(content),
                     hashlib.sha256(content).hexdigest(),
                     storage_key,
+                    status,
                     claims.user_id,
+                    notes,
                 ),
             ).fetchone()
         record_created = True
