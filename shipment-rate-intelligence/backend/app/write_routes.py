@@ -24,7 +24,7 @@ class JobCreate(WriteModel):
     mode: Literal["sea", "air", "road"] = "sea"
     direction: Literal["import", "export"] = "import"
     origin: str | None = Field(default=None, max_length=200)
-    destination: str = Field(min_length=1, max_length=200)
+    destination: str | None = Field(default=None, max_length=200)
     pol: str | None = Field(default=None, max_length=200)
     pod: str | None = Field(default=None, max_length=200)
     legacy_booking_id: str | None = Field(default=None, max_length=200)
@@ -35,9 +35,10 @@ class JobCreate(WriteModel):
 
     @model_validator(mode="after")
     def validate_shipping_details(self):
-        self.destination = self.destination.strip()
-        if not self.destination.strip():
-            raise ValueError("Destination cannot be blank.")
+        if self.destination is not None:
+            self.destination = self.destination.strip()
+            if not self.destination:
+                raise ValueError("Destination cannot be blank.")
         if self.container_count is not None and not 1 <= self.container_count <= 999:
             raise ValueError("Container count must be between 1 and 999.")
         if self.container_size is not None:
