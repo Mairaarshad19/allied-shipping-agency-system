@@ -153,6 +153,85 @@
   gap: 20px;
 }
 
+.workspace-documents {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #e7edf2;
+}
+
+.workspace-documents-heading,
+.workspace-document-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-documents-heading h3 {
+  margin: 0;
+  color: #20364e;
+  font-size: 1rem;
+}
+
+.workspace-documents-heading p {
+  margin: 5px 0 0;
+  color: #718196;
+  font-size: 0.84rem;
+}
+
+.workspace-document-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-document-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e7edf2;
+  border-radius: 9px;
+}
+
+.workspace-document-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: center;
+  color: #52657a;
+  font-size: 0.86rem;
+}
+
+.workspace-document-details strong {
+  color: #20364e;
+}
+
+.workspace-document-form {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #e1e8ef;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.workspace-document-form button {
+  justify-self: start;
+}
+
+.workspace-document-row > .workspace-error {
+  grid-column: 1 / -1;
+}
+
 .workspace-toggle {
   display: flex;
   min-height: 42px;
@@ -336,19 +415,26 @@
 @media (max-width: 640px) {
   .workspace-job-header,
   .workspace-directory-heading,
-  .workspace-inline-form {
+  .workspace-inline-form,
+  .workspace-documents-heading,
+  .workspace-document-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
   .workspace-status-control,
-  .workspace-inline-form button {
+  .workspace-inline-form button,
+  .workspace-documents-heading button,
+  .workspace-document-actions button,
+  .workspace-document-form button {
     width: 100%;
   }
 
   .workspace-job-summary,
   .workspace-operations-grid,
-  .workspace-client-form-grid {
+  .workspace-client-form-grid,
+  .workspace-document-form,
+  .workspace-document-details {
     grid-template-columns: 1fr;
   }
 

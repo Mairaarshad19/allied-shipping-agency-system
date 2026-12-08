@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { api, type JobDetail, type JobOperations, type Party } from "./api";
+import { api, type JobDetail, type JobOperations, type Lookups, type Party } from "./api";
 import "./JobWorkspacePage.css";
 
 type JobStatus = "in_transit" | "at_port" | "loaded";
@@ -104,6 +104,229 @@ function OperationsFields({
   );
 }
 
+function DocumentsSection({
+  job,
+  lookups,
+  lookupsError,
+  readOnly,
+  onChanged,
+}: {
+  job: JobDetail;
+  lookups: Lookups | null;
+  lookupsError: string;
+  readOnly: boolean;
+  onChanged: () => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [documentCode, setDocumentCode] = useState("");
+  const [title, setTitle] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (documentCode || !lookups?.document_types.length) return;
+    setDocumentCode(lookups.document_types[0].code);
+  }, [documentCode, lookups]);
+
+  async function addDocument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!documentCode || !title.trim()) return;
+    setSaving(true);
+    setMessage("");
+    setError("");
+    try {
+      await api.createDocument(job.id, { document_code: documentCode, title: title.trim() });
+      setTitle("");
+      setAdding(false);
+      setMessage("Document added.");
+      onChanged();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not add this document.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="workspace-documents" aria-label="Documents">
+      <div className="workspace-documents-heading">
+        <div><h3>Documents</h3><p>Job documents and current file status.</p></div>
+        {!readOnly && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!lookups?.document_types.length}
+            onClick={() => { setAdding((current) => !current); setError(""); }}
+          >
+            {adding ? "Cancel" : "Add document"}
+          </button>
+        )}
+      </div>
+      {!readOnly && lookupsError && <p className="workspace-error" role="alert">{lookupsError}</p>}
+      {!readOnly && !lookups && !lookupsError && <p className="workspace-muted">Loading document types…</p>}
+      {!readOnly && lookups && lookups.document_types.length === 0 && (
+        <p className="workspace-muted">No document types are available.</p>
+      )}
+      {adding && lookups && (
+        <form className="workspace-document-form" onSubmit={(event) => void addDocument(event)}>
+          <label className="workspace-field">
+            <span>Document type</span>
+            <select required value={documentCode} onChange={(event) => setDocumentCode(event.target.value)}>
+              {lookups.document_types.map((type) => <option key={type.code} value={type.code}>{type.name}</option>)}
+            </select>
+          </label>
+          <label className="workspace-field">
+            <span>Title</span>
+            <input required maxLength={300} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <button className="button button-primary" disabled={saving || !documentCode}>
+            {saving ? "Adding…" : "Save document"}
+          </button>
+        </form>
+      )}
+      {message && <p className="workspace-feedback" role="status">{message}</p>}
+      {error && <p className="workspace-error" role="alert">{error}</p>}
+      {job.documents.length ? (
+        <ul className="workspace-document-list">
+          {job.documents.map((document) => (
+            <WorkspaceDocumentRow
+              key={document.id}
+              jobId={job.id}
+              document={document}
+              readOnly={readOnly}
+              onChanged={onChanged}
+            />
+          ))}
+        </ul>
+      ) : <p className="workspace-muted">No documents added.</p>}
+    </section>
+  );
+}
+
+function WorkspaceDocumentRow({
+  jobId,
+  document,
+  readOnly,
+  onChanged,
+}: {
+  jobId: string;
+  document: JobDetail["documents"][number];
+  readOnly: boolean;
+  onChanged: () => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [status, setStatus] = useState<"draft" | "sent_for_review" | "approved" | "final">("draft");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const currentVersion = [...document.versions].sort((a, b) => b.version_no - a.version_no)[0];
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file) {
+      setError("Choose a PDF, JPEG, or PNG file.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setError("File must be 20 MB or smaller.");
+      return;
+    }
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!extension || !["pdf", "jpg", "jpeg", "png"].includes(extension)) {
+      setError("Choose a PDF, JPEG, or PNG file.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      await api.uploadDocument(jobId, document.id, file, status, notes.trim() || undefined);
+      setUploading(false);
+      setFile(null);
+      setNotes("");
+      onChanged();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not upload this file.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function download() {
+    if (!currentVersion) return;
+    setError("");
+    try {
+      const blob = await api.downloadDocument(jobId, document.id);
+      const url = URL.createObjectURL(blob);
+      const link = globalThis.document.createElement("a");
+      link.href = url;
+      link.download = currentVersion.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not download this file.");
+    }
+  }
+
+  return (
+    <li className="workspace-document-row">
+      <div className="workspace-document-details">
+        <strong>{document.title || document.document_name}</strong>
+        <span>Type: {document.document_name}</span>
+        <span>Status: {currentVersion?.status.replace(/_/g, " ") ?? "No file uploaded"}</span>
+      </div>
+      {!readOnly && (
+        <div className="workspace-document-actions">
+          {currentVersion && (
+            <button type="button" className="button button-secondary" onClick={() => void download()}>
+              Download
+            </button>
+          )}
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => { setUploading((current) => !current); setError(""); }}
+          >
+            {uploading ? "Cancel upload" : "Upload file"}
+          </button>
+        </div>
+      )}
+      {error && <p className="workspace-error" role="alert">{error}</p>}
+      {uploading && !readOnly && (
+        <form className="workspace-document-form" onSubmit={(event) => void upload(event)}>
+          <label className="workspace-field">
+            <span>File (PDF, JPEG or PNG; maximum 20 MB)</span>
+            <input
+              required
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <label className="workspace-field">
+            <span>Version status</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
+              <option value="draft">Draft</option>
+              <option value="sent_for_review">Sent for review</option>
+              <option value="approved">Approved</option>
+              <option value="final">Final</option>
+            </select>
+          </label>
+          <label className="workspace-field">
+            <span>Notes (optional)</span>
+            <input maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </label>
+          <button className="button button-primary" disabled={saving || !file}>
+            {saving ? "Uploading…" : "Upload file"}
+          </button>
+        </form>
+      )}
+    </li>
+  );
+}
+
 export default function JobWorkspacePage() {
   const { jobId = "" } = useParams();
   const [job, setJob] = useState<JobDetail | null>(null);
@@ -129,6 +352,8 @@ export default function JobWorkspacePage() {
   const [clients, setClients] = useState<Party[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);
   const [clientsError, setClientsError] = useState("");
+  const [lookups, setLookups] = useState<Lookups | null>(null);
+  const [lookupsError, setLookupsError] = useState("");
   const [clientSearch, setClientSearch] = useState("");
   const [clientFormOpen, setClientFormOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Party | null>(null);
@@ -163,6 +388,16 @@ export default function JobWorkspacePage() {
         if (mounted) setClientsError(reason instanceof Error ? reason.message : "Could not load clients.");
       })
       .finally(() => { if (mounted) setClientsLoading(false); });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    api.lookups()
+      .then((result) => { if (mounted) setLookups(result); })
+      .catch((reason: unknown) => {
+        if (mounted) setLookupsError(reason instanceof Error ? reason.message : "Could not load document types.");
+      });
     return () => { mounted = false; };
   }, []);
 
@@ -400,6 +635,13 @@ export default function JobWorkspacePage() {
             error={operationsError}
             onSave={(patch, label) => void saveOperation(patch, label)}
           />
+          <DocumentsSection
+            job={job}
+            lookups={lookups}
+            lookupsError={lookupsError}
+            readOnly={false}
+            onChanged={() => setRefresh((value) => value + 1)}
+          />
         </section>
       ) : (
         <div className="workspace-management" role="tabpanel" aria-label="Management">
@@ -413,6 +655,13 @@ export default function JobWorkspacePage() {
               feedback={operationsMessage}
               error={operationsError}
               onSave={(patch, label) => void saveOperation(patch, label)}
+            />
+            <DocumentsSection
+              job={job}
+              lookups={lookups}
+              lookupsError={lookupsError}
+              readOnly
+              onChanged={() => setRefresh((value) => value + 1)}
             />
           </section>
 
