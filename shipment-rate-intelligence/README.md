@@ -96,6 +96,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/test-backend.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/test-db.ps1
 ```
 
+## Data warehouse
+
+The `dw` schema is a tenant-keyed reporting star schema without row-level security. Run a full-refresh ETL in the backend container with `docker compose run --rm backend python scripts/etl.py`; it uses `DATABASE_MIGRATION_URL`, loads all organizations in one transaction, and records each run in `dw.etl_runs`. Because the finance source views report amounts in each organization's base currency and the warehouse money columns are named in PKR, the ETL currently requires every organization to use PKR and fails explicitly otherwise.
+
+An anonymized sample organization can be added once with `docker compose run --rm backend python scripts/seed_demo_data.py`. The loader creates 80 fictional jobs and skips the load if its demo organization already exists.
+
+To create the BI login, export `DATABASE_MIGRATION_URL` in the shell and run `bash scripts/create_bi_reader.sh`. The script prompts for the role password through `psql`'s hidden password prompt; it is not written to a file. `bi_reader` receives `USAGE` on `dw` and `SELECT` on its tables only, with no direct grants on `public`.
+
 ## Database backup
 
 Create a local SQL dump when the database is running:
