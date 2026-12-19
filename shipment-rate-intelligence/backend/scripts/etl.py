@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from datetime import date, datetime
@@ -9,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.types.json import Jsonb
+
+from backend.scripts.seed_demo_data import ORG_SLUG
 
 
 TABLES_TO_REFRESH = (
@@ -77,29 +80,40 @@ def _load_dimensions(
             connection, "dw.dim_shipping_line", "shipping_line_key", org_id, "Unknown"
         )
 
-        for party in connection.execute(
-            "SELECT id, name, party_types FROM public.parties WHERE org_id = %s",
-            (org_id,),
-        ).fetchall():
-            party_id, name, party_types = party
-            if "client" in party_types:
+        org_jobs = [job for job in jobs if job["org_id"] == org_id]
+        referenced_ids = {
+            job[key]
+            for job in org_jobs
+            for key in ("client_id", "shipper_id", "shipping_line_id")
+            if job[key] is not None
+        }
+        parties = {
+            row[0]: row[1]
+            for row in connection.execute(
+                "SELECT id, name FROM public.parties WHERE org_id = %s AND id = ANY(%s)",
+                (org_id, list(referenced_ids)),
+            ).fetchall()
+        } if referenced_ids else {}
+        for party_id in {job["client_id"] for job in org_jobs if job["client_id"] is not None}:
+            if party_id in parties:
                 client_keys[(org_id, party_id)] = _insert_dimension(
-                    connection, "dw.dim_client", "client_key", org_id, name, party_id
+                    connection, "dw.dim_client", "client_key", org_id, parties[party_id], party_id
                 )
-            if "shipper" in party_types:
+        for party_id in {job["shipper_id"] for job in org_jobs if job["shipper_id"] is not None}:
+            if party_id in parties:
                 shipper_keys[(org_id, party_id)] = _insert_dimension(
-                    connection, "dw.dim_shipper", "shipper_key", org_id, name, party_id
+                    connection, "dw.dim_shipper", "shipper_key", org_id, parties[party_id], party_id
                 )
-            if "shipping_line" in party_types:
+        for party_id in {job["shipping_line_id"] for job in org_jobs if job["shipping_line_id"] is not None}:
+            if party_id in parties:
                 shipping_line_keys[(org_id, party_id)] = _insert_dimension(
-                    connection, "dw.dim_shipping_line", "shipping_line_key", org_id, name, party_id
+                    connection, "dw.dim_shipping_line", "shipping_line_key", org_id,
+                    parties[party_id], party_id
                 )
 
         destination_names = {
-            job["destination_name"]
-            for job in jobs
-            if job["org_id"] == org_id
-        } or {"Unknown"}
+            job["destination_name"] for job in org_jobs
+        }
         destination_names.add("Unknown")
         for name in sorted(destination_names):
             destination_keys[(org_id, name)] = _insert_dimension(
@@ -107,9 +121,7 @@ def _load_dimensions(
             )
 
         dates = {
-            job["created_at"].astimezone(zone).date()
-            for job in jobs
-            if job["org_id"] == org_id
+            job["created_at"].astimezone(zone).date() for job in org_jobs
         }
         for value in sorted(dates):
             date_key = _date_key(value)
@@ -128,14 +140,33 @@ def _load_dimensions(
     return date_keys, client_keys, shipper_keys, shipping_line_keys, destination_keys
 
 
-def _read_sources(connection: psycopg.Connection[Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    organizations = connection.execute(
-        "SELECT id, base_currency, timezone FROM public.organizations ORDER BY id"
-    ).fetchall()
+def _read_sources(
+    connection: psycopg.Connection[Any],
+    orgs: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if orgs == "all":
+        organizations = connection.execute(
+            "SELECT id, base_currency, timezone FROM public.organizations ORDER BY id"
+        ).fetchall()
+    elif orgs == "demo":
+        organizations = connection.execute(
+            "SELECT id, base_currency, timezone FROM public.organizations "
+            "WHERE slug = %s OR name = %s ORDER BY id",
+            (ORG_SLUG, "Anonymized DW Demo"),
+        ).fetchall()
+        if len(organizations) != 1:
+            raise RuntimeError(
+                "Expected exactly one demo organization (slug 'dw-demo-data' or name "
+                "'Anonymized DW Demo'); run seed_demo_data.py first."
+            )
+    else:
+        raise ValueError(f"Unsupported organization filter: {orgs}")
+
     org_records = [
         {"id": row[0], "base_currency": row[1].strip(), "timezone": row[2]}
         for row in organizations
     ]
+    org_ids = [org["id"] for org in org_records]
     non_pkr = [org["id"] for org in org_records if org["base_currency"] != "PKR"]
     if non_pkr:
         raise ValueError(
@@ -199,8 +230,10 @@ def _read_sources(connection: psycopg.Connection[Any]) -> tuple[list[dict[str, A
               JOIN public.invoices i ON i.org_id = p.org_id AND i.id = p.invoice_id
              WHERE p.org_id = j.org_id AND i.job_id = j.id
           ) paid ON true
+         WHERE j.org_id = ANY(%s)
          ORDER BY j.org_id, j.id
-        """
+        """,
+        (org_ids,),
     ).fetchall()
     job_records = [
         {
@@ -217,12 +250,14 @@ def _read_sources(connection: psycopg.Connection[Any]) -> tuple[list[dict[str, A
     return org_records, job_records
 
 
-def _quality_checks(connection: psycopg.Connection[Any]) -> None:
+def _quality_checks(connection: psycopg.Connection[Any], org_ids: list[Any]) -> None:
     source_counts = dict(connection.execute(
-        "SELECT org_id, count(*) FROM public.jobs GROUP BY org_id"
+        "SELECT org_id, count(*) FROM public.jobs WHERE org_id = ANY(%s) GROUP BY org_id",
+        (org_ids,),
     ).fetchall())
     fact_counts = dict(connection.execute(
-        "SELECT org_id, count(*) FROM dw.fact_job_financials GROUP BY org_id"
+        "SELECT org_id, count(*) FROM dw.fact_job_financials WHERE org_id = ANY(%s) GROUP BY org_id",
+        (org_ids,),
     ).fetchall())
     for org_id in set(source_counts) | set(fact_counts):
         if source_counts.get(org_id, 0) != fact_counts.get(org_id, 0):
@@ -234,16 +269,18 @@ def _quality_checks(connection: psycopg.Connection[Any]) -> None:
     source_totals = connection.execute(
         """
         SELECT org_id, sum(round(receivable_base, 2)), sum(round(payable_base, 2))
-          FROM public.job_outstanding GROUP BY org_id
-        """
+          FROM public.job_outstanding WHERE org_id = ANY(%s) GROUP BY org_id
+        """,
+        (org_ids,),
     ).fetchall()
     fact_totals = dict(
         (row[0], (row[1], row[2]))
         for row in connection.execute(
             """
             SELECT org_id, sum(receivable_pkr), sum(payable_pkr)
-              FROM dw.fact_job_financials GROUP BY org_id
-            """
+              FROM dw.fact_job_financials WHERE org_id = ANY(%s) GROUP BY org_id
+            """,
+            (org_ids,),
         ).fetchall()
     )
     for org_id, receivable, payable in source_totals:
@@ -254,7 +291,9 @@ def _quality_checks(connection: psycopg.Connection[Any]) -> None:
             )
 
     negative_count = connection.execute(
-        "SELECT count(*) FROM dw.fact_job_financials WHERE container_count < 0"
+        "SELECT count(*) FROM dw.fact_job_financials "
+        "WHERE org_id = ANY(%s) AND container_count < 0",
+        (org_ids,),
     ).fetchone()[0]
     invalid_dimensions = connection.execute(
         """
@@ -265,10 +304,12 @@ def _quality_checks(connection: psycopg.Connection[Any]) -> None:
           LEFT JOIN dw.dim_shipper s ON s.org_id = f.org_id AND s.shipper_key = f.shipper_key
           LEFT JOIN dw.dim_shipping_line l ON l.org_id = f.org_id AND l.shipping_line_key = f.shipping_line_key
           LEFT JOIN dw.dim_destination x ON x.org_id = f.org_id AND x.destination_key = f.destination_key
-         WHERE d.date_id IS NULL OR c.client_key IS NULL OR s.shipper_key IS NULL
+         WHERE f.org_id = ANY(%s)
+           AND (d.date_id IS NULL OR c.client_key IS NULL OR s.shipper_key IS NULL
             OR f.shipping_line_key IS NULL OR l.shipping_line_key IS NULL
-            OR x.destination_key IS NULL
-        """
+            OR x.destination_key IS NULL)
+        """,
+        (org_ids,),
     ).fetchone()[0]
     if negative_count or invalid_dimensions:
         raise RuntimeError(
@@ -277,7 +318,7 @@ def _quality_checks(connection: psycopg.Connection[Any]) -> None:
         )
 
 
-def run_etl(database_url: str | None = None) -> dict[str, int]:
+def run_etl(database_url: str | None = None, *, orgs: str) -> dict[str, int]:
     database_url = database_url or os.getenv("DATABASE_MIGRATION_URL")
     if not database_url:
         raise RuntimeError("DATABASE_MIGRATION_URL is required to run the warehouse ETL")
@@ -289,7 +330,8 @@ def run_etl(database_url: str | None = None) -> dict[str, int]:
         try:
             with connection.transaction():
                 connection.execute(f"TRUNCATE {', '.join(TABLES_TO_REFRESH)} RESTART IDENTITY")
-                organizations, jobs = _read_sources(connection)
+                organizations, jobs = _read_sources(connection, orgs)
+                org_ids = [organization["id"] for organization in organizations]
                 date_keys, client_keys, shipper_keys, shipping_line_keys, destination_keys = (
                     _load_dimensions(connection, organizations, jobs)
                 )
@@ -342,7 +384,7 @@ def run_etl(database_url: str | None = None) -> dict[str, int]:
                          days_open, job["status_label"]),
                     )
 
-                _quality_checks(connection)
+                _quality_checks(connection, org_ids)
                 counts = {
                     table.split(".")[-1]: connection.execute(
                         f"SELECT count(*) FROM {table}"
@@ -364,5 +406,17 @@ def run_etl(database_url: str | None = None) -> dict[str, int]:
             raise
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Load the shipment warehouse.")
+    parser.add_argument(
+        "--orgs",
+        required=True,
+        choices=("demo", "all"),
+        help="Organization scope: 'demo' loads the anonymized demo organization; 'all' loads every organization.",
+    )
+    arguments = parser.parse_args()
+    print(json.dumps(run_etl(orgs=arguments.orgs), sort_keys=True))
+
+
 if __name__ == "__main__":
-    print(json.dumps(run_etl(), sort_keys=True))
+    main()

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from uuid import uuid4
 
 import psycopg
@@ -100,7 +102,7 @@ def test_etl_refresh_matches_sources_preserves_incomplete_profit_and_is_idempote
     org_id, job_id = _seed_job()
     url = _connection_url()
 
-    first_counts = run_etl(url)
+    first_counts = run_etl(url, orgs="all")
     with psycopg.connect(url) as connection:
         first_fact = connection.execute(
             """
@@ -149,7 +151,7 @@ def test_etl_refresh_matches_sources_preserves_incomplete_profit_and_is_idempote
             (org_id,),
         ).fetchone() == source_org_totals
 
-    second_counts = run_etl(url)
+    second_counts = run_etl(url, orgs="all")
     with psycopg.connect(url) as connection:
         second_fact = connection.execute(
             """
@@ -166,9 +168,21 @@ def test_etl_refresh_matches_sources_preserves_incomplete_profit_and_is_idempote
         ).fetchone()[0] >= 2
 
 
+def test_etl_requires_org_filter() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "backend.scripts.etl"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "--orgs" in result.stderr
+    assert "required" in result.stderr
+
+
 def test_demo_seed_is_anonymized_consistent_and_idempotent() -> None:
     url = _connection_url()
-    assert seed_demo_data(url) is True
+    seed_demo_data(url)
     assert seed_demo_data(url) is False
 
     with psycopg.connect(url) as connection:
@@ -229,6 +243,36 @@ def test_demo_seed_is_anonymized_consistent_and_idempotent() -> None:
             """,
             (org_id,),
         ).fetchone()[0] == 0
+
+
+def test_demo_etl_excludes_other_orgs_and_loads_only_referenced_dimensions() -> None:
+    url = _connection_url()
+    seed_demo_data(url)
+    other_org_id, other_job_id = _seed_job()
+    with psycopg.connect(url) as connection:
+        demo_org_id = connection.execute(
+            "SELECT id FROM organizations WHERE slug = %s OR name = %s",
+            (ORG_SLUG, "Anonymized DW Demo"),
+        ).fetchone()[0]
+
+    counts = run_etl(url, orgs="demo")
+    assert counts["fact_job_financials"] == 80
+    assert counts["dim_client"] == 9
+    assert counts["dim_shipper"] == 7
+    assert counts["dim_shipping_line"] == 4
+    with psycopg.connect(url) as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM dw.fact_job_financials WHERE org_id = %s",
+            (demo_org_id,),
+        ).fetchone()[0] == 80
+        assert connection.execute(
+            "SELECT count(*) FROM dw.fact_job_financials WHERE org_id = %s OR source_job_id = %s",
+            (other_org_id, other_job_id),
+        ).fetchone()[0] == 0
+        assert connection.execute(
+            "SELECT count(*) FROM dw.dim_client WHERE org_id = %s AND name = 'Unknown'",
+            (demo_org_id,),
+        ).fetchone()[0] == 1
 
 
 def test_bi_reader_cannot_select_operational_tables() -> None:
