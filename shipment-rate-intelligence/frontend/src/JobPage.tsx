@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, type JobDetail, type Lookups, type Party } from "./api";
 import { getInvoiceAvailability } from "./invoiceEligibility";
 import { formatMoney } from "./money";
+import { StatusBadge } from "./StatusBadge";
 
 const moneyPattern = /^\d+(?:\.\d{1,4})?$/;
 const exchangeRatePattern = /^\d+(?:\.\d{1,8})?$/;
@@ -932,10 +933,6 @@ function Info({ label, value }: { label: string; value: string | null }) {
 
 function MoneyLine({ label, value, currency, strong = false }: { label: string; value: string; currency: string; strong?: boolean }) {
   return <div className={`money-line${strong ? " money-line-strong" : ""}`}><span>{label}</span><strong>{formatMoney(value, currency)}</strong></div>;
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return <span className={`status-badge status-${status}`}>{status.replaceAll("_", " ")}</span>;
 }
 
 function EmptyState({ title, body }: { title: string; body: string }) {

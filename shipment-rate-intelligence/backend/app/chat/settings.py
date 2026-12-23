@@ -2,7 +2,7 @@
 import os
 
 DEFAULT_PROVIDER = "fake"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 
 def chat_provider_name() -> str:

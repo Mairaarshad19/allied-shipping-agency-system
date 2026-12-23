@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from backend.app.chat.provider import GeminiProvider, ProviderError, ProviderMessage, ProviderResult, get_provider
+from backend.app.chat.routes import _provider_failure_reply
 
 
 def _gemini_response(result: dict[str, object]) -> httpx.Response:
@@ -47,6 +48,9 @@ def test_gemini_provider_sends_structured_request_and_parses_proposal(monkeypatc
     assert captured["headers"] == {"x-goog-api-key": "test-api-key"}
     request_body = captured["body"]
     assert request_body["generationConfig"]["responseMimeType"] == "application/json"
+    action_type_enum = request_body["generationConfig"]["responseSchema"]["properties"]["action_type"]["enum"]
+    assert "none" in action_type_enum
+    assert "" not in action_type_enum
     assert request_body["contents"][-1] == {
         "role": "user",
         "parts": [{"text": "The container reached port at 2:30pm."}],
@@ -114,3 +118,11 @@ def test_gemini_provider_requires_api_key(monkeypatch) -> None:
 
     monkeypatch.setenv("LLM_API_KEY", "configured-test-key")
     assert isinstance(get_provider(), GeminiProvider)
+
+
+def test_provider_failure_messages_distinguish_temporary_outages_from_credentials() -> None:
+    busy = _provider_failure_reply(ProviderError("overloaded", http_status=503, transient=True))
+    credentials = _provider_failure_reply(ProviderError("unauthorized", http_status=403))
+
+    assert "temporarily busy" in busy
+    assert "API credentials" in credentials

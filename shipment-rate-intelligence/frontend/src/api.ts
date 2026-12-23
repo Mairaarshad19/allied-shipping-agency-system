@@ -265,7 +265,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const detail =
       typeof payload === "object" && payload !== null && "detail" in payload
         ? String(payload.detail)
-        : "Something went wrong. Please try again.";
+        : typeof payload === "object" && payload !== null && "reply" in payload
+          ? String(payload.reply)
+          : "Something went wrong. Please try again.";
     if (response.status === 401 && path !== "/auth/login") {
       window.dispatchEvent(new Event("asa:session-expired"));
     }

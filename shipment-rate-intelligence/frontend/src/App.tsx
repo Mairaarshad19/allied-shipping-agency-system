@@ -15,6 +15,7 @@ import JobPage from "./JobPage";
 import { ClientsPage, SettingsPage } from "./WorkspaceAdminPages";
 import { formatMoney } from "./money";
 import { BrandMark, Icon, type IconName } from "./Icon";
+import { StatusBadge } from "./StatusBadge";
 
 type AuthState = {
   user: CurrentUser | null;
@@ -563,10 +564,6 @@ function Metric({ label, value, note, warning = false }: { label: string; value:
 
 function PanelHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return <div className="panel-heading"><div><h2>{title}</h2><p>{subtitle}</p></div></div>;
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return <span className={`status-badge status-${status}`}>{status.replaceAll("_", " ")}</span>;
 }
 
 function EmptyState({ title, body }: { title: string; body: string }) {

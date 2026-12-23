@@ -28,6 +28,23 @@ ASK_JOB = "Which job is this about? Give a job number, booking ID, container num
 HISTORY_LIMIT = 6
 
 
+def _provider_failure_reply(error: ProviderError | None) -> str:
+    if error is None:
+        return UNAVAILABLE
+    if error.transient or error.http_status in {408, 429, 500, 502, 503, 504}:
+        return (
+            "Gemini is temporarily busy or slow. Please try again in a minute. "
+            "No shipment changes were made. If this keeps happening, check Gemini availability and quota."
+        )
+    if error.http_status in {401, 403}:
+        return "Gemini rejected the API credentials or access. Ask the system owner to check the API key and project access. No shipment changes were made."
+    if error.http_status == 404:
+        return "The configured Gemini model is not available. Ask the system owner to set an active model ID and restart the backend. No shipment changes were made."
+    if error.http_status == 400:
+        return "Gemini rejected the request configuration. Ask the system owner to check the backend settings. No shipment changes were made."
+    return UNAVAILABLE
+
+
 class ChatMessageIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=2000)
@@ -119,10 +136,15 @@ def chat_message(body: ChatMessageIn, request: Request):
     messages += [ProviderMessage(row["role"], row["content"]) for row in history]
     messages.append(ProviderMessage("user", body.text))
     result: ProviderResult | None = None
+    provider_error: ProviderError | None = None
     try:
         result = provider.complete(messages)
         if not isinstance(result, ProviderResult):
             raise ProviderError("provider returned an unexpected result")
+    except ProviderError as exc:
+        logger.warning("chat provider failed: %s", exc, exc_info=True)
+        result = None
+        provider_error = exc
     except Exception:  # provider failure must never crash the API or save anything
         logger.warning("chat provider failed", exc_info=True)
         result = None
@@ -130,8 +152,9 @@ def chat_message(body: ChatMessageIn, request: Request):
     # Step 3: decide. Create at most one pending proposal, or ask a question.
     with _transaction(db, claims, request, "Chat message") as connection:
         if result is None:
-            _store(connection, claims.org_id, session_id, "assistant", UNAVAILABLE)
-            return _reply(503, "unavailable", UNAVAILABLE, session_id)
+            failure_reply = _provider_failure_reply(provider_error)
+            _store(connection, claims.org_id, session_id, "assistant", failure_reply)
+            return _reply(503, "unavailable", failure_reply, session_id)
 
         def answer(status: str, text: str, job_row=None, proposal=None, tool=None, code: int = 200):
             view = _job_view(connection, claims.org_id, job_row) if job_row else None
@@ -153,6 +176,10 @@ def chat_message(body: ChatMessageIn, request: Request):
             else:
                 return answer("question", f"I could not find a job for \"{result.job_query}\". Please check it and try again.")
         if job is None:
+            # System/how-to answers and polite unknown-topic replies do not need a shipment.
+            # Preserve the model's answer instead of forcing every conversation to start with a job.
+            if result.kind == "question" and result.question:
+                return answer("question", result.question.strip())
             return answer("question", ASK_JOB)
 
         if result.kind == "question":
