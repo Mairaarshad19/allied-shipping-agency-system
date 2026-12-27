@@ -70,13 +70,20 @@ def job_facts(connection, org_id: UUID, job: dict[str, Any]) -> JobFacts:
         (org_id, job["id"]),
     ).fetchall()
     voyages = connection.execute(
-        "SELECT id, eta FROM voyages WHERE org_id = %s AND job_id = %s ORDER BY created_at, id",
+        "SELECT id, eta, vessel_name AS label FROM voyages WHERE org_id = %s AND job_id = %s ORDER BY created_at, id",
         (org_id, job["id"]),
     ).fetchall()
+    codes = connection.execute("SELECT code FROM charge_types WHERE org_id=%s AND is_active ORDER BY code", (org_id,)).fetchall()
+    invoices = connection.execute("""SELECT i.id,i.currency,i.invoice_number AS label,o.base_currency FROM invoices i
+        JOIN organizations o ON o.id=i.org_id WHERE i.org_id=%s AND i.job_id=%s AND i.status='issued'""", (org_id, job["id"])).fetchall()
+    bills = connection.execute("""SELECT b.id,b.currency,b.bill_number AS label,o.base_currency FROM supplier_bills b
+        JOIN organizations o ON o.id=b.org_id WHERE b.org_id=%s AND b.job_id=%s AND b.status<>'void'""", (org_id, job["id"])).fetchall()
     return JobFacts(
         job_number=job["job_number"],
         org_timezone=org["timezone"] if org else "UTC",
         event_types={t["code"]: t["name"] for t in types},
         containers=[dict(c) for c in containers],
         voyages=[dict(v) for v in voyages],
+        charge_codes=tuple(r["code"] for r in codes),
+        invoices=tuple(dict(r) for r in invoices), bills=tuple(dict(r) for r in bills),
     )

@@ -56,7 +56,7 @@ async def upload_document(document_id: UUID, request: Request):
     if not data.startswith(signatures[mime]):
         raise HTTPException(status_code=415, detail="The file contents do not match the selected file type.")
     digest = hashlib.sha256(data).hexdigest()
-    key = f"{uuid4().hex}/{filename}"
+    key = f"{claims.org_id}/{uuid4().hex}/{filename}"
     root = _storage_root()
     path = (root / key).resolve()
     if not path.is_relative_to(root):
@@ -93,6 +93,8 @@ def download_document(version_id: UUID, request: Request):
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Document file not found.")
+    if not row["storage_key"].startswith(f"{claims.org_id}/"):
+        raise HTTPException(status_code=404, detail="Document file is unavailable.")
     root = _storage_root()
     path = (root / row["storage_key"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():

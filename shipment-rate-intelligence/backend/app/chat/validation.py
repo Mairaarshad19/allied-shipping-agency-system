@@ -13,11 +13,7 @@ ACTION_WHITELIST = (
     "add_event", "set_eta", "add_container", "set_container_number",
     "add_reference", "add_charge", "record_payment", "add_note",
 )
-# apply_chat_proposal (migration 0007) implements only these. The other three are
-# validated but not saved until a later migration extends the function.
-APPLY_SUPPORTED = frozenset({
-    "add_event", "set_eta", "add_container", "set_container_number", "add_reference",
-})
+APPLY_SUPPORTED = frozenset(ACTION_WHITELIST)
 CONTAINER_RE = re.compile(r"^[A-Z]{4}[0-9]{7}$")
 REFERENCE_TYPES = ("legacy_booking_id", "bl_number", "shipping_line_booking_ref", "cro_ref", "other")
 SIZE_TYPES = ("20", "40", "40HC", "other")
@@ -43,6 +39,9 @@ class JobFacts:
     event_types: dict[str, str]  # code -> name
     containers: list[dict[str, Any]]  # id, container_number
     voyages: list[dict[str, Any]]  # id, eta
+    charge_codes: tuple[str, ...] = ()
+    invoices: tuple[dict[str, Any], ...] = ()
+    bills: tuple[dict[str, Any], ...] = ()
 
 
 def _text(payload: dict[str, Any], key: str, limit: int) -> str | None:
@@ -103,7 +102,8 @@ def _pick(items: list[dict[str, Any]], wanted: Any, noun: str) -> dict[str, Any]
         return items[0]
     if not items:
         return Question(f"This job has no {noun} yet. Add it first.")
-    return Question(f"This job has {len(items)} {noun}s. Which one do you mean?")
+    options = ", ".join(str(item.get("label", item["id"])) for item in items)
+    return Question(f"Which {noun} do you mean? Choose from {options}.")
 
 
 def validate_proposal(action_type: str, payload: dict[str, Any], facts: JobFacts) -> Valid | Question:
@@ -173,6 +173,9 @@ def validate_proposal(action_type: str, payload: dict[str, Any], facts: JobFacts
         return Valid({"reference_type": kind, "reference_value": value}, f"Save: {kind} {value} on {job}?")
 
     if action_type == "add_charge":
+        code = payload.get("charge_code")
+        if code not in facts.charge_codes:
+            return Question("Which charge code should be used? Available codes are " + ", ".join(facts.charge_codes) + ".")
         description = _text(payload, "description", 300)
         if description is None:
             return Question("What is the charge for?")
@@ -184,7 +187,7 @@ def validate_proposal(action_type: str, payload: dict[str, Any], facts: JobFacts
         for item in (amount, currency):
             if isinstance(item, Question):
                 return item
-        return Valid({"description": description, "side": side, "amount": format(amount, "f"), "currency": currency},
+        return Valid({"charge_code": code, "description": description, "side": side, "amount": format(amount, "f"), "currency": currency},
                      f"Save: {side} charge {description}, {format(amount, 'f')} {currency}, on {job}?")
 
     if action_type == "record_payment":
@@ -196,10 +199,27 @@ def validate_proposal(action_type: str, payload: dict[str, Any], facts: JobFacts
         for item in (amount, currency):
             if isinstance(item, Question):
                 return item
-        clean = {"direction": direction, "amount": format(amount, "f"), "currency": currency}
-        for key in ("invoice_id", "bill_id"):
-            if payload.get(key):
-                clean[key] = str(payload[key])
+        key = "invoice_id" if direction == "received" else "bill_id"
+        targets = facts.invoices if direction == "received" else facts.bills
+        target = _pick(list(targets), payload.get(key), "invoice" if direction == "received" else "supplier bill")
+        if isinstance(target, Question):
+            return target
+        if target["currency"] != currency:
+            return Question("The payment currency must match the selected invoice or bill. What currency was paid?")
+        method = _text(payload, "method", 100)
+        if not method:
+            return Question("How was the payment made, for example bank transfer or cash?")
+        clean = {"direction": direction, "amount": format(amount, "f"), "currency": currency,
+                 key: str(target["id"]), "method": method}
+        if currency != target["base_currency"]:
+            raw = payload.get("exchange_rate_to_base")
+            try:
+                rate = Decimal(raw) if isinstance(raw, str) else Decimal(0)
+            except InvalidOperation:
+                rate = Decimal(0)
+            if not rate.is_finite() or rate <= 0 or rate >= Decimal("1e10") or rate.as_tuple().exponent < -8:
+                return Question("What is the exact exchange rate to the base currency for this payment?")
+            clean["exchange_rate_to_base"] = format(rate, "f")
         return Valid(clean, f"Save: payment {direction} {format(amount, 'f')} {currency} on {job}?")
 
     if action_type == "add_note":

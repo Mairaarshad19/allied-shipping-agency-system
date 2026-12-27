@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from backend.app.config import Settings
 from backend.app.db import Database
 from backend.app.main import create_app, fetch_jobs
-from backend.app.sessions import issue_session
+from backend.app.sessions import issue_session, LoginRateLimiter
 
 TEST_SECRET = "test-only-session-secret-that-is-at-least-32-bytes"
 
@@ -37,6 +37,25 @@ class FakeDatabase:
         self.user = user
         self.auth_lookups: list[str] = []
         self.login_updates: list[tuple[object, object]] = []
+        self.revocations = set()
+        self.limiter = LoginRateLimiter()
+
+    def session_revoked(self, jti):
+        return jti in self.revocations
+
+    def revoke_session(self, jti, expires_at):
+        self.revocations.add(jti)
+
+    def login_attempt(self, email, ip, record=False, clear=False):
+        if clear:
+            self.limiter.record_success(email)
+            return 0
+        if record:
+            self.limiter.record_failure(email, ip)
+        return self.limiter.retry_after(email, ip) or 0
+
+    def active_user(self, org_id, user_id):
+        return self.user if self.user and self.user['org_id'] == org_id and self.user['id'] == user_id else None
 
     def open(self) -> None:
         return None
@@ -367,7 +386,7 @@ def test_jobs_are_isolated_by_rls_using_real_fixture_data() -> None:
                 "asa_session",
                 issue_session(user_a, org_b, "owner", TEST_SECRET, 900),
             )
-            assert client.get("/jobs").json()["items"] == []
+            assert client.get("/jobs").status_code == 401
     finally:
         with psycopg.connect(migration_url) as migrator:
             with migrator.cursor() as cursor:

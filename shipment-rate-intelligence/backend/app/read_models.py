@@ -454,6 +454,9 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
         FROM shipment_events e
         WHERE e.org_id = %s AND e.job_id = %s
         UNION ALL
+        SELECT n.created_at, 'note'::text, 'Job note'::text, n.id::text, n.note
+        FROM job_notes n WHERE n.org_id = %s AND n.job_id = %s
+        UNION ALL
         SELECT a.created_at AS occurred_at, 'audit'::text AS source, a.action,
                a.id::text AS record_id, a.reason AS detail
         FROM audit_log a
@@ -467,6 +470,6 @@ def job_detail(connection, org_id: UUID, job_id: UUID) -> dict[str, Any] | None:
           )
         ORDER BY occurred_at, record_id
         """,
-        (org_id, job_id, org_id, job_id),
+        (org_id, job_id, org_id, job_id, org_id, job_id),
     )
     return result

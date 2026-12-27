@@ -35,6 +35,17 @@ function AppRoutes() {
   const [authStatus, setAuthStatus] = useState<"loading" | "ready" | "error">("loading");
   const [authError, setAuthError] = useState("");
   const navigate = useNavigate();
+  useEffect(() => {
+    function navigateWithKeyboard(event: KeyboardEvent) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && ["1", "2", "3"].includes(event.key)) {
+        if (!user) return;
+        event.preventDefault();
+        navigate(({ "1": "/dashboard", "2": "/jobs", "3": "/assistant" } as Record<string, string>)[event.key]);
+      }
+    }
+    window.addEventListener("keydown", navigateWithKeyboard);
+    return () => window.removeEventListener("keydown", navigateWithKeyboard);
+  }, [navigate, user]);
 
   useEffect(() => {
     let mounted = true;
@@ -185,6 +196,7 @@ function WorkspaceLayout() {
 
   return (
     <div className="workspace">
+      <a className="skip-link" href="#workspace-content">Skip to workspace content</a>
       <aside className="sidebar">
         <Link to="/dashboard" className="brand">
           <BrandMark />
@@ -216,7 +228,7 @@ function WorkspaceLayout() {
           </div>
         </header>
         {logoutError && <div className="toast-error" role="alert">{logoutError}</div>}
-        <main className="page-content"><Outlet /></main>
+        <main className="page-content" id="workspace-content" tabIndex={-1}><Outlet /></main>
       </div>
     </div>
   );

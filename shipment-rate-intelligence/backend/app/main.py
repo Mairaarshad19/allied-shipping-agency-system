@@ -111,12 +111,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         CORSMiddleware,
         allow_origins=list(app_settings.cors_origins),
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "PUT"],
+        allow_headers=["Content-Type", "Idempotency-Key", "X-Request-Id", "X-File-Name", "X-Version-Status", "X-Notes"],
     )
 
     @app.middleware("http")
     async def require_session(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origin = request.headers.get("origin")
+            if origin and origin not in app_settings.cors_origins and origin.rstrip("/") != str(request.base_url).rstrip("/"):
+                return JSONResponse(status_code=403, content={"detail": "Origin is not allowed."})
         development_doc_paths = {"/docs", "/openapi.json", "/docs/oauth2-redirect"}
         if (
             request.method == "OPTIONS"
@@ -125,7 +129,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         ):
             return await call_next(request)
         claims = read_session(request.cookies.get(SESSION_COOKIE_NAME), app_settings.session_secret)
-        if claims is None or request.app.state.session_revocations.contains(claims.jti):
+        if claims is None or await asyncio.to_thread(app_database.session_revoked, claims.jti):
+            return JSONResponse(status_code=401, content={"detail": AUTH_REQUIRED})
+        active = await asyncio.to_thread(app_database.active_user, claims.org_id, claims.user_id)
+        if not active or active["role"] != claims.role:
             return JSONResponse(status_code=401, content={"detail": AUTH_REQUIRED})
         request.state.session = claims
         return await call_next(request)
@@ -194,7 +201,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
         limiter: LoginRateLimiter = app.state.login_limiter
         client_ip = request.client.host if request.client else "unknown"
-        retry_after = limiter.retry_after(email, client_ip)
+        retry_after = db.login_attempt(email, client_ip) or None
         if retry_after is not None:
             return JSONResponse(
                 status_code=429,
@@ -209,10 +216,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         locked_until = user["locked_until"] if user is not None else None
         is_locked = locked_until is not None and locked_until > datetime.now(timezone.utc)
         if user is None or not password_matches or not is_active or is_locked:
-            limiter.record_failure(email, client_ip)
+            db.login_attempt(email, client_ip, record=True)
             return JSONResponse(status_code=401, content={"detail": LOGIN_FAILURE})
 
-        limiter.record_success(email)
+        db.login_attempt(email, client_ip, clear=True)
         user_id = UUID(str(user["id"]))
         org_id = UUID(str(user["org_id"]))
         db.record_successful_login(org_id, user_id)
@@ -238,7 +245,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.post("/auth/logout")
     def logout(request: Request):
         claims: SessionClaims = request.state.session
-        app.state.session_revocations.revoke(claims.jti, claims.expires_at)
+        app_database.revoke_session(claims.jti, claims.expires_at)
         response = JSONResponse(content={"status": "ok"})
         response.delete_cookie(
             key=SESSION_COOKIE_NAME,

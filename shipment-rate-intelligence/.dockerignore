@@ -1,0 +1,17 @@
+.env
+.env.*
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.venv
+storage
+backup-*.sql
+*.log
+backups
+**/backups
+**/*.dump
+**/*.zip
+**/*API*.txt
+**/emails.txt

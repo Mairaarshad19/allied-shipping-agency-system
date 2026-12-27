@@ -17,6 +17,7 @@ from ..read_models import json_safe
 from ..write_routes import _context, _transaction
 from .jobs import MAX_MATCHES, find_jobs, job_facts, load_job, open_items
 from .provider import ProviderError, ProviderMessage, ProviderResult, get_provider
+from .settings import chat_provider_name
 from .validation import ACTION_WHITELIST, APPLY_SUPPORTED, Question, Valid, validate_proposal
 
 logger = logging.getLogger(__name__)
@@ -31,17 +32,18 @@ HISTORY_LIMIT = 6
 def _provider_failure_reply(error: ProviderError | None) -> str:
     if error is None:
         return UNAVAILABLE
+    provider = "Grok" if chat_provider_name() in {"grok", "xai"} else "Gemini"
     if error.transient or error.http_status in {408, 429, 500, 502, 503, 504}:
         return (
-            "Gemini is temporarily busy or slow. Please try again in a minute. "
-            "No shipment changes were made. If this keeps happening, check Gemini availability and quota."
+            f"{provider} is temporarily busy or slow. Please try again in a minute. "
+            f"No shipment changes were made. If this keeps happening, check {provider} availability and quota."
         )
     if error.http_status in {401, 403}:
-        return "Gemini rejected the API credentials or access. Ask the system owner to check the API key and project access. No shipment changes were made."
+        return f"{provider} rejected the API credentials or access. Ask the system owner to check the API key and project access. No shipment changes were made."
     if error.http_status == 404:
-        return "The configured Gemini model is not available. Ask the system owner to set an active model ID and restart the backend. No shipment changes were made."
+        return f"The configured {provider} model is not available. Ask the system owner to set an active model ID and restart the backend. No shipment changes were made."
     if error.http_status == 400:
-        return "Gemini rejected the request configuration. Ask the system owner to check the backend settings. No shipment changes were made."
+        return f"{provider} rejected the request configuration. Ask the system owner to check the backend settings. No shipment changes were made."
     return UNAVAILABLE
 
 
@@ -121,15 +123,24 @@ def chat_message(body: ChatMessageIn, request: Request):
             (claims.org_id, session_id, HISTORY_LIMIT),
         ).fetchall()[::-1]
         message_id = _store(connection, claims.org_id, session_id, "user", body.text)
-        context = None
+        context = {"job": None, "allowed_actions": list(ACTION_WHITELIST),
+                   "event_types": [r["code"] for r in connection.execute(
+                       "SELECT code FROM event_types WHERE org_id=%s AND is_active ORDER BY code", (claims.org_id,)
+                   ).fetchall()],
+                   "charge_codes": [r["code"] for r in connection.execute(
+                       "SELECT code FROM charge_types WHERE org_id=%s AND is_active ORDER BY code", (claims.org_id,)
+                   ).fetchall()]}
         if job is not None:
             context = {"job_number": job["job_number"], "job_id": str(job["id"]),
                        **open_items(connection, claims.org_id, job["id"]),
                        "allowed_actions": list(ACTION_WHITELIST)}
             facts = job_facts(connection, claims.org_id, job)
             context["containers"] = [{"id": str(c["id"]), "container_number": c["container_number"]} for c in facts.containers]
-            context["voyages"] = [{"id": str(v["id"])} for v in facts.voyages]
+            context["voyages"] = json_safe(facts.voyages)
             context["event_types"] = sorted(facts.event_types)
+            context["charge_codes"] = list(facts.charge_codes)
+            context["invoices"] = json_safe(facts.invoices)
+            context["bills"] = json_safe(facts.bills)
 
     # Step 2: call the provider outside any database transaction. Send only what is needed.
     messages = [ProviderMessage("system", json.dumps(context if context else {"job": None, "allowed_actions": list(ACTION_WHITELIST)}))]
@@ -161,7 +172,7 @@ def chat_message(body: ChatMessageIn, request: Request):
             _store(connection, claims.org_id, session_id, "assistant", text, tool)
             return _reply(code, status, text, session_id, view, proposal)
 
-        if job is None and result.job_query:
+        if result.job_query:
             matches = find_jobs(connection, claims.org_id, result.job_query)
             if len(matches) == 1:
                 job = {"id": matches[0]["id"], "job_number": matches[0]["job_number"]}

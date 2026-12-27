@@ -20,3 +20,11 @@ def gemini_api_key() -> str:
 
 def gemini_model() -> str:
     return os.getenv("LLM_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+
+
+def grok_api_key() -> str:
+    return os.getenv("XAI_API_KEY", "").strip()
+
+
+def grok_model() -> str:
+    return os.getenv("XAI_MODEL", "grok-4.7").strip() or "grok-4.7"

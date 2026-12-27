@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, type ChatProposal } from "./api";
 import { BrandMark, Icon } from "./Icon";
 
@@ -18,6 +18,9 @@ export default function ChatPage() {
   const [busy, setBusy] = useState(false);
   const [proposalBusy, setProposalBusy] = useState<string>();
   const [error, setError] = useState("");
+  const transcript = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { transcript.current?.scrollTo({ top: transcript.current.scrollHeight, behavior: "smooth" }); }, [turns, busy]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +44,7 @@ export default function ChatPage() {
     } catch (reason) {
       setError(reason instanceof ApiError && reason.status === 503
         ? reason.message === "Chat is not set up."
-          ? "Chat is not configured yet. Ask the system owner to add a valid Gemini API key and model to the backend settings. No shipment changes were made."
+          ? "Chat is not configured yet. Ask the system owner to set the Grok or Gemini API key and model in the backend settings."
           : reason.message
         : reason instanceof Error ? reason.message : "The assistant could not respond.");
       // Keep the unsent message in the composer so the user can retry after a temporary outage.
@@ -53,6 +56,7 @@ export default function ChatPage() {
 
   async function decide(proposalId: string, action: "confirm" | "reject") {
     setError("");
+    composer.current?.focus();
     setProposalBusy(proposalId);
     try {
       if (action === "confirm") await api.confirmChatProposal(proposalId);
@@ -89,7 +93,7 @@ export default function ChatPage() {
         <div className="chat-safety-note">
           <Icon name="file" size={17} /><span>Nothing changes in a shipment until you review and confirm a proposal. Include a job number, booking ID, container number, or client name.</span>
         </div>
-        <div className="chat-transcript" aria-live="polite">
+        <div className="chat-transcript" ref={transcript} role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text">
           {turns.length === 0 && (
             <div className="chat-welcome">
               <BrandMark size={54} />
@@ -149,18 +153,21 @@ export default function ChatPage() {
         <form className="chat-composer" onSubmit={(event) => void submit(event)}>
           <label className="sr-only" htmlFor="assistant-message">Message the shipping assistant</label>
           <textarea
+            ref={composer}
             id="assistant-message"
             rows={2}
             maxLength={2000}
             placeholder="Ask about the system or describe a shipment update…"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
             disabled={busy}
           />
           <button className="button button-primary send-button" type="submit" disabled={busy || !message.trim()}>
             {busy ? "Sending…" : <>Send <Icon name="send" size={16} /></>}
           </button>
         </form>
+        <p className="composer-hint">Enter to send · Shift + Enter for a new line</p>
       </section>
     </>
   );

@@ -55,6 +55,50 @@ def _count(migration_url: str, sql: str, params: tuple) -> int:
 EVENT = {"event_type": "gate_in", "occurred_at": "2026-10-24T14:30"}
 
 
+def test_note_and_charge_proposals_confirm_once():
+    migration_url, api, org_id, _, job, _ = _setup("ChatFinance")
+    try:
+        for action, payload, table in (
+            ("add_note", {"notes": "Client called"}, "job_notes"),
+            ("add_charge", {"charge_code": "OTHER", "description": "Handling", "side": "sell", "amount": "120.00", "currency": "PKR"}, "job_charges"),
+        ):
+            response = _say(api, _fake(kind="proposal", job_query=job["job_number"], action_type=action, payload=payload))
+            assert response.status_code == 200, response.text
+            proposal = response.json()["proposal"]["id"]
+            for _ in range(2):
+                saved = api.post(f"/chat/proposals/{proposal}/confirm")
+                assert saved.status_code == 200, saved.text
+            assert _count(migration_url, f"SELECT count(*) FROM {table} WHERE org_id=%s AND job_id=%s", (org_id, job["id"])) == 1
+        detail = api.get(f"/jobs/{job['id']}")
+        assert detail.status_code == 200, detail.text
+        assert any(row['detail'] == 'Client called' for row in detail.json()['history'])
+    finally:
+        api.__exit__(None, None, None)
+
+
+def test_payment_proposal_uses_invoice_balance_and_confirms_once():
+    migration_url, api, org_id, _, job, suffix = _setup("ChatPayment")
+    try:
+        charge = api.post(f"/jobs/{job['id']}/charges", headers={"Idempotency-Key": f"pay-charge-{suffix}"},
+                          json={"charge_code": "OTHER", "side": "sell", "quantity": "1", "unit_amount": "100", "currency": "PKR", "status": "confirmed"})
+        assert charge.status_code == 201, charge.text
+        invoice = api.post(f"/jobs/{job['id']}/invoices", headers={"Idempotency-Key": f"pay-invoice-{suffix}"}, json={"charge_ids": [charge.json()['id']]})
+        assert invoice.status_code == 201, invoice.text
+        invoice_id = invoice.json()['id']
+        issued = api.post(f"/invoices/{invoice_id}/issue", json={})
+        assert issued.status_code == 200, issued.text
+        response = _say(api, _fake(kind="proposal", job_query=job['job_number'], action_type="record_payment",
+                                   payload={"direction": "received", "amount": "40", "currency": "PKR", "method": "cash", "invoice_id": invoice_id}))
+        assert response.status_code == 200, response.text
+        proposal_id = response.json()['proposal']['id']
+        for _ in range(2):
+            saved = api.post(f"/chat/proposals/{proposal_id}/confirm")
+            assert saved.status_code == 200, saved.text
+        assert _count(migration_url, "SELECT count(*) FROM payments_received WHERE org_id=%s AND invoice_id=%s", (org_id, invoice_id)) == 1
+    finally:
+        api.__exit__(None, None, None)
+
+
 def test_proposal_created_confirm_saves_once_and_second_confirm_changes_nothing() -> None:
     migration_url, api, org_id, _, job, _ = _setup("ChatOnce")
     try:

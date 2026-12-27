@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from backend.app.chat.provider import GeminiProvider, ProviderError, ProviderMessage, ProviderResult, get_provider
+from backend.app.chat.provider import GeminiProvider, GrokProvider, ProviderError, ProviderMessage, ProviderResult, get_provider
 from backend.app.chat.routes import _provider_failure_reply
 
 
@@ -126,3 +126,19 @@ def test_provider_failure_messages_distinguish_temporary_outages_from_credential
 
     assert "temporarily busy" in busy
     assert "API credentials" in credentials
+
+
+def test_grok_provider_uses_server_key_and_validates_response(monkeypatch):
+    result = {"kind": "proposal", "job_query": "551", "action_type": "add_note", "payload": {"notes": "Called client"}, "question": ""}
+    def post(url, *, headers, json, timeout):
+        assert url == "https://api.x.ai/v1/chat/completions"
+        assert headers["Authorization"] == "Bearer test-key"
+        assert json["model"] == "test-model"
+        return httpx.Response(200, json={"choices": [{"message": {"content": __import__('json').dumps(result)}}]}, request=httpx.Request("POST", url))
+    monkeypatch.setattr("backend.app.chat.provider.httpx.post", post)
+    monkeypatch.setenv("CHAT_PROVIDER", "grok")
+    monkeypatch.setenv("XAI_API_KEY", "test-key")
+    monkeypatch.setenv("XAI_MODEL", "test-model")
+    provider = get_provider()
+    assert isinstance(provider, GrokProvider)
+    assert provider.complete([ProviderMessage("user", "Add a note to 551")]).action_type == "add_note"

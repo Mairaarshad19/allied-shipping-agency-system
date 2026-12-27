@@ -24,13 +24,13 @@ The system keeps shipment operations and finance in one workspace. PostgreSQL st
 
 ## How the chatbot works
 
-The assistant uses the Gemini API configured on the backend. The backend sends a short system reference describing the actual screens, workflows, status meanings, and assistant limits, plus recent conversation and only the selected job context needed for a shipment request. This lets it answer system/how-to questions without a selected job. It does not receive a database connection or permission to write directly.
+The assistant uses the Grok or Gemini API configured on the backend. The backend sends a system reference, recent conversation, and relevant selected job context. It can answer system questions without a selected job. The provider has no database connection or direct write access.
 
 1. Ask a system question directly (for example, “What does New status mean?”), or tell it a job number, booking ID, container number, or client name and describe one clear update. English and Roman Urdu messages are accepted by the language model.
 2. If the job or a required date, time, event, container, or amount is unclear, it should ask a follow-up question. Give an exact local date and time for historical events; the organization timezone is Asia/Karachi.
-3. For a supported update, it displays a plain-language proposal. **Confirm & save** applies it through the normal database function and audit trail; **Reject** records the rejection and leaves shipment data unchanged. A confused or unsupported request should receive a conversational clarification or explanation in chat. Gemini setup/provider failures are shown as a separate frontend alert and do not change shipment data.
+3. For a supported update, it displays a plain-language proposal. **Confirm & save** applies it through the normal database function and audit trail. **Reject** records the rejection and leaves shipment data unchanged. Provider failures are shown as a separate alert and do not change shipment data.
 
-Current confirm-and-save actions are: add an event, set a voyage ETA, add a container, set a container number, and add a job reference. The assistant may recognize a charge, payment, or note request, but those actions are not currently enabled for saving. Use the job page for those changes.
+Confirm-and-save actions include adding an event, setting a voyage ETA, adding a container, setting a container number, adding a job reference, adding a charge or note, and recording a payment. Payments require a matching invoice or bill and an explicit exchange rate for foreign currency.
 
 Example:
 
@@ -40,9 +40,9 @@ The assistant should identify the job, check the available event types, and show
 
 ### Chatbot setup and 503 errors
 
-The active backend is configured for Gemini, and its recent log shows Gemini returned HTTP 400. The application turns provider failures into HTTP 503 and does not apply the shipment change. A configured key only means a value exists; it does not prove the key is valid or has access to the selected model.
+The example configuration uses Grok. A configured key only means a value exists. It does not prove the key is valid or has access to the selected model.
 
-1. In `.env`, check `LLM_PROVIDER=gemini`, `LLM_API_KEY` is a valid Google AI Studio key with Gemini API access, and `LLM_MODEL` is a model available to that key/project.
+1. In `.env`, set `LLM_PROVIDER=grok`, `XAI_API_KEY` to your xAI API key, and `XAI_MODEL` to a model available to your account. For Gemini, use `LLM_PROVIDER=gemini`, `LLM_API_KEY`, and `LLM_MODEL`.
 2. Do not paste the API key into chat, source files, screenshots, or GitHub. Keep it only in the ignored `.env` file.
 3. Recreate the backend after changing `.env`:
 
@@ -50,13 +50,13 @@ The active backend is configured for Gemini, and its recent log shows Gemini ret
    docker compose up -d --build backend
    ```
 
-4. Retry the assistant. If it still fails, inspect the backend log for Gemini’s safe error message:
+4. Retry the assistant. If it still fails, inspect the backend log for the provider error:
 
    ```bash
    docker compose logs --tail 60 backend
    ```
 
-The provider error detail is logged with the key redacted. Gemini model availability and access can vary by account; check the current [Gemini API model list](https://ai.google.dev/gemini-api/docs/models) and [structured output guide](https://ai.google.dev/gemini-api/docs/structured-output).
+Model availability and access can vary by account. Check the [xAI documentation](https://docs.x.ai/) or [Gemini API model list](https://ai.google.dev/gemini-api/docs/models).
 
 ## Run locally on Windows
 
