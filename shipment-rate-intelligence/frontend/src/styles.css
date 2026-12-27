@@ -438,3 +438,58 @@ input, select, textarea { color: #203c39; }
 .form-error, .toast-error { color: #913b29; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 @media (max-width: 700px) { .sidebar .navigation-link.active { box-shadow: inset 0 -3px #f18b68; } .button, .small-action, .page-button { min-height: 40px; } }
+
+/* Workspace shell and typography refinements */
+:root { font-family: "Aptos", "Segoe UI Variable", "Segoe UI", sans-serif; }
+.workspace { display: block; }
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  width: 256px;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 16px 18px;
+  box-shadow: 8px 0 28px #102c2520;
+}
+.main-area { min-height: 100vh; margin-left: 256px; }
+.topbar { height: 72px; padding-right: 38px; padding-left: 38px; }
+.page-content { padding: 42px 40px; }
+body { font-size: 16px; line-height: 1.5; }
+.navigation-link, .navigation-label { font-size: 14px; }
+.navigation-link { min-height: 46px; border-radius: 10px; }
+.brand { padding-bottom: 39px; }
+.brand strong { font-size: 19px; letter-spacing: -.35px; }
+.brand small { font-size: 11px; }
+.menu-label, .eyebrow { font-size: 12px; }
+.topbar-section, .user-name { font-size: 15px; }
+.role-badge { font-size: 13px; }
+h1, .page-title-row h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.7px; }
+.intro-copy { font-size: 15px; line-height: 1.55; }
+.page-title-row { margin-bottom: 24px; }
+.metric-grid { gap: 16px; margin-bottom: 18px; }
+.metric-card, .panel {
+  border-radius: 14px;
+  box-shadow: 0 4px 16px #193b300a;
+}
+.metric-card { min-height: 132px; padding: 19px 20px; }
+.metric-label { font-size: 14px; }
+.metric-value { font-size: 25px; }
+.panel { padding: 22px 23px; }
+.panel-heading h2 { font-size: 17px; }
+.table-wrap td, .table-scroll table { font-size: 14px; }
+.button { font-size: 14px; }
+
+@media (max-width: 700px) {
+  .sidebar { width: 66px; padding: 16px 7px; }
+  .main-area { margin-left: 66px; }
+  .topbar { height: 60px; padding-right: 14px; padding-left: 14px; }
+  .page-content { padding: 24px 16px; }
+  h1, .page-title-row h1 { font-size: 25px; }
+  .intro-copy { font-size: 14px; }
+  .metric-card { min-height: 112px; padding: 13px; }
+  .metric-value { font-size: 20px; }
+  .panel { padding: 16px; }
+}
