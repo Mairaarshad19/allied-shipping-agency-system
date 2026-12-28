@@ -9,6 +9,7 @@ import os
 import psycopg
 import pytest
 
+from backend.app.chat.provider import ProviderResult
 from backend.tests.test_workflow_finance import _api_client, _create_identity
 
 
@@ -72,6 +73,44 @@ def test_note_and_charge_proposals_confirm_once():
         detail = api.get(f"/jobs/{job['id']}")
         assert detail.status_code == 200, detail.text
         assert any(row['detail'] == 'Client called' for row in detail.json()['history'])
+    finally:
+        api.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize("provider_name", ["gemini", "ollama"])
+def test_current_info_search_sends_only_public_query_and_skips_selected_jobs(monkeypatch, provider_name):
+    _, api, _, _, job, _ = _setup("ChatSearch")
+    query = "What is the latest shipping news in Pakistan?"
+    search_calls = []
+    provider_calls = []
+    search_results = [{"title": "Public source", "url": "https://example.com/news", "content": "Public result"}]
+
+    class StubProvider:
+        def complete(self, messages):
+            provider_calls.append(messages)
+            return ProviderResult(kind="question", question="Here is the current public information.")
+
+    monkeypatch.setenv("CHAT_PROVIDER", provider_name)
+    monkeypatch.setenv("JINA_API_KEY", "test-jina-key")
+    monkeypatch.setattr("backend.app.chat.routes.get_provider", StubProvider)
+
+    def fake_search(search_query, api_key):
+        search_calls.append((search_query, api_key))
+        return search_results
+
+    monkeypatch.setattr("backend.app.chat.routes.search_public_web", fake_search)
+
+    try:
+        response = _say(api, query)
+        assert response.status_code == 200, response.text
+        assert search_calls == [(query, "test-jina-key")]
+        context = json.loads(provider_calls[0][0].content)
+        assert context["public_web_search_results"] == search_results
+        assert "job_number" not in context
+
+        response = _say(api, query, job_id=job["id"])
+        assert response.status_code == 200, response.text
+        assert len(search_calls) == 1
     finally:
         api.__exit__(None, None, None)
 

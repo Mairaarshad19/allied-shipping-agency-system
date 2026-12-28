@@ -30,6 +30,9 @@ services:
       XAI_MODEL: ${XAI_MODEL:-grok-4.7}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.8-flash}
+      JINA_API_KEY: ${JINA_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:1.7b}
       STORAGE_LOCAL_PATH: /app/storage
     volumes:
       - documents:/app/storage

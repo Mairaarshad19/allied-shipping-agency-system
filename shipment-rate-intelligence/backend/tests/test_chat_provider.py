@@ -3,7 +3,15 @@ import json
 import httpx
 import pytest
 
-from backend.app.chat.provider import GeminiProvider, GrokProvider, ProviderError, ProviderMessage, ProviderResult, get_provider
+from backend.app.chat.provider import (
+    GeminiProvider,
+    GrokProvider,
+    OllamaProvider,
+    ProviderError,
+    ProviderMessage,
+    ProviderResult,
+    get_provider,
+)
 from backend.app.chat.routes import _provider_failure_reply
 
 
@@ -142,3 +150,123 @@ def test_grok_provider_uses_server_key_and_validates_response(monkeypatch):
     provider = get_provider()
     assert isinstance(provider, GrokProvider)
     assert provider.complete([ProviderMessage("user", "Add a note to 551")]).action_type == "add_note"
+
+
+def test_ollama_provider_uses_openai_compatible_api_without_cloud_key(monkeypatch):
+    result = {
+        "kind": "proposal",
+        "job_query": "ASA-IMP-001",
+        "action_type": "add_note",
+        "payload": {"notes": "Called client"},
+        "question": "",
+    }
+    captured = {}
+
+    def post(url, *, json, timeout):
+        captured.update(url=url, body=json, timeout=timeout)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": __import__("json").dumps(result)}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("CHAT_PROVIDER", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434/v1/")
+    monkeypatch.setenv("OLLAMA_MODEL", "qwen3-test")
+    monkeypatch.setattr("backend.app.chat.provider.httpx.post", post)
+
+    provider = get_provider()
+
+    assert isinstance(provider, OllamaProvider)
+    assert provider.complete([ProviderMessage("user", "Add a note to ASA-IMP-001")]) == ProviderResult(
+        kind="proposal",
+        job_query="ASA-IMP-001",
+        action_type="add_note",
+        payload={"notes": "Called client"},
+    )
+    assert captured["url"] == "http://localhost:11434/v1/chat/completions"
+    assert captured["body"]["model"] == "qwen3-test"
+    schema = captured["body"]["response_format"]["json_schema"]["schema"]
+    assert captured["body"]["response_format"]["type"] == "json_schema"
+    assert schema["required"] == ["kind", "job_query", "action_type", "payload", "question"]
+    assert schema["properties"]["action_type"]["enum"] == [
+        "none",
+        "add_event",
+        "set_eta",
+        "add_container",
+        "set_container_number",
+        "add_reference",
+        "add_charge",
+        "record_payment",
+        "add_note",
+    ]
+    assert captured["body"]["stream"] is False
+
+
+def test_ollama_connection_failure_has_actionable_message(monkeypatch):
+    def fail_post(*args, **kwargs):
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr("backend.app.chat.provider.httpx.post", fail_post)
+
+    with pytest.raises(ProviderError) as error:
+        OllamaProvider("http://localhost:11434/v1", "qwen3-test").complete(
+            [ProviderMessage("user", "hello")]
+        )
+
+    assert error.value.service_name == "Ollama"
+    assert "Ollama is not reachable" in _provider_failure_reply(error.value)
+
+
+def test_ollama_rejects_empty_question_responses(monkeypatch):
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "kind": "question",
+                        "job_query": "",
+                        "action_type": "none",
+                        "payload": {},
+                        "question": "",
+                    })
+                }
+            }]
+        },
+        request=httpx.Request("POST", "http://localhost:11434/v1/chat/completions"),
+    )
+    monkeypatch.setattr("backend.app.chat.provider.httpx.post", lambda *args, **kwargs: response)
+
+    with pytest.raises(ProviderError, match="usable response"):
+        OllamaProvider("http://localhost:11434/v1", "qwen3-test").complete(
+            [ProviderMessage("user", "What is this system used for?")]
+        )
+
+
+def test_ollama_rejects_proposals_without_a_supported_action(monkeypatch):
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "kind": "proposal",
+                        "job_query": None,
+                        "action_type": "none",
+                        "payload": {"notes": "An answer"},
+                        "question": None,
+                    })
+                }
+            }]
+        },
+        request=httpx.Request("POST", "http://localhost:11434/v1/chat/completions"),
+    )
+    monkeypatch.setattr("backend.app.chat.provider.httpx.post", lambda *args, **kwargs: response)
+
+    with pytest.raises(ProviderError, match="usable response"):
+        OllamaProvider("http://localhost:11434/v1", "qwen3-test").complete(
+            [ProviderMessage("user", "What is this system used for?")]
+        )

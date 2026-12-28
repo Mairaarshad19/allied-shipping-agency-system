@@ -24,7 +24,7 @@ The system keeps shipment operations and finance in one workspace. PostgreSQL st
 
 ## How the chatbot works
 
-The assistant uses the Grok or Gemini API configured on the backend. The backend sends a system reference, recent conversation, and relevant selected job context. It can answer system questions without a selected job. The provider has no database connection or direct write access.
+The assistant uses the backend-configured Gemini or Grok API, or a local Ollama model. The backend sends a system reference, recent conversation, and relevant selected job context to that provider. It can answer system questions without a selected job. The provider has no database connection or direct write access.
 
 1. Ask a system question directly (for example, “What does New status mean?”), or tell it a job number, booking ID, container number, or client name and describe one clear update. English and Roman Urdu messages are accepted by the language model.
 2. If the job or a required date, time, event, container, or amount is unclear, it should ask a follow-up question. Give an exact local date and time for historical events; the organization timezone is Asia/Karachi.
@@ -42,7 +42,7 @@ The assistant should identify the job, check the available event types, and show
 
 The example configuration uses Grok. A configured key only means a value exists. It does not prove the key is valid or has access to the selected model.
 
-1. In `.env`, set `LLM_PROVIDER=grok`, `XAI_API_KEY` to your xAI API key, and `XAI_MODEL` to a model available to your account. For Gemini, use `LLM_PROVIDER=gemini`, `LLM_API_KEY`, and `LLM_MODEL`.
+1. Choose a provider in `.env`: Gemini (`LLM_PROVIDER=gemini` and `LLM_API_KEY`), Grok (`LLM_PROVIDER=grok`, `XAI_API_KEY`, and `XAI_MODEL`), or local Ollama (`LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`, and `OLLAMA_MODEL=qwen3:1.7b`). For Ollama, install/start Ollama on the Docker host and run `ollama pull qwen3:1.7b`. Local chat needs Ollama running and its configured model downloaded; it is not an always-on hosted service. To enable Jina web search for current/external questions with any provider, also set `JINA_API_KEY`. Search receives only the current public query, never selected shipment context or chat history.
 2. Do not paste the API key into chat, source files, screenshots, or GitHub. Keep it only in the ignored `.env` file.
 3. Recreate the backend after changing `.env`:
 

@@ -28,3 +28,15 @@ def grok_api_key() -> str:
 
 def grok_model() -> str:
     return os.getenv("XAI_MODEL", "grok-4.7").strip() or "grok-4.7"
+
+
+def jina_api_key() -> str:
+    return os.getenv("JINA_API_KEY", "").strip()
+
+
+def ollama_base_url() -> str:
+    return os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434/v1").strip().rstrip("/")
+
+
+def ollama_model() -> str:
+    return os.getenv("OLLAMA_MODEL", "qwen3:1.7b").strip() or "qwen3:1.7b"

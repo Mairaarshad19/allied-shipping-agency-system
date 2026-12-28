@@ -17,7 +17,8 @@ from ..read_models import json_safe
 from ..write_routes import _context, _transaction
 from .jobs import MAX_MATCHES, find_jobs, job_facts, load_job, open_items
 from .provider import ProviderError, ProviderMessage, ProviderResult, get_provider
-from .settings import chat_provider_name
+from .search import current_info_query, search_public_web
+from .settings import chat_provider_name, jina_api_key
 from .validation import ACTION_WHITELIST, APPLY_SUPPORTED, Question, Valid, validate_proposal
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,11 @@ HISTORY_LIMIT = 6
 def _provider_failure_reply(error: ProviderError | None) -> str:
     if error is None:
         return UNAVAILABLE
-    provider = "Grok" if chat_provider_name() in {"grok", "xai"} else "Gemini"
+    provider = error.service_name or {
+        "grok": "Grok",
+        "xai": "Grok",
+        "ollama": "Ollama",
+    }.get(chat_provider_name(), "Gemini")
     if error.transient or error.http_status in {408, 429, 500, 502, 503, 504}:
         return (
             f"{provider} is temporarily busy or slow. Please try again in a minute. "
@@ -44,6 +49,10 @@ def _provider_failure_reply(error: ProviderError | None) -> str:
         return f"The configured {provider} model is not available. Ask the system owner to set an active model ID and restart the backend. No shipment changes were made."
     if error.http_status == 400:
         return f"{provider} rejected the request configuration. Ask the system owner to check the backend settings. No shipment changes were made."
+    if provider == "Ollama" and error.http_status is None:
+        return "Ollama is not reachable. Start Ollama and make sure the configured model is installed. No shipment changes were made."
+    if error.service_name and error.http_status is None:
+        return f"{provider} is not configured. Ask the system owner to check the backend settings. No shipment changes were made."
     return UNAVAILABLE
 
 
@@ -143,12 +152,16 @@ def chat_message(body: ChatMessageIn, request: Request):
             context["bills"] = json_safe(facts.bills)
 
     # Step 2: call the provider outside any database transaction. Send only what is needed.
-    messages = [ProviderMessage("system", json.dumps(context if context else {"job": None, "allowed_actions": list(ACTION_WHITELIST)}))]
-    messages += [ProviderMessage(row["role"], row["content"]) for row in history]
-    messages.append(ProviderMessage("user", body.text))
     result: ProviderResult | None = None
     provider_error: ProviderError | None = None
     try:
+        search_query = current_info_query(body.text, has_job_context=job is not None)
+        if search_query and chat_provider_name() in {"gemini", "grok", "xai", "ollama"}:
+            context["public_web_search_results"] = search_public_web(search_query, jina_api_key())
+
+        messages = [ProviderMessage("system", json.dumps(context if context else {"job": None, "allowed_actions": list(ACTION_WHITELIST)}))]
+        messages += [ProviderMessage(row["role"], row["content"]) for row in history]
+        messages.append(ProviderMessage("user", body.text))
         result = provider.complete(messages)
         if not isinstance(result, ProviderResult):
             raise ProviderError("provider returned an unexpected result")

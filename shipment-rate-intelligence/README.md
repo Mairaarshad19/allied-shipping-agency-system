@@ -43,23 +43,37 @@ explorer.exe http://localhost:8001/docs
 
 `SESSION_SECRET` in `.env.example` is a placeholder and is rejected at startup. `COOKIE_SECURE=false` is for localhost only; use `true` behind HTTPS. Set `CORS_ORIGINS` to the frontend origin, not the API URL.
 
-## Grok and Gemini assistant
+## Assistant chat providers
 
 For Grok, set `LLM_PROVIDER=grok`, `XAI_API_KEY` to your xAI API key, and `XAI_MODEL` to a model available to your account in the local `.env`. Restart the backend with `docker compose up -d --build backend`. Keys remain on the server. The example leaves keys empty. Chat sends the message and relevant shipment context to the selected provider. Review your provider's data terms before using real shipment data.
 
-The assistant can propose events, ETA changes, containers, references, charges, payments and notes. Review each proposal before confirming. Payment proposals require a matching invoice or bill, currency, method and an explicit exchange rate for foreign currency. An unconfigured provider reports an error and leaves the shipment unchanged.
+For local chat without a cloud chat API key, install and start Ollama on the Docker host, then download the default model:
 
-The authenticated workspace includes an Assistant page. Set `LLM_PROVIDER=gemini` and add a Google AI Studio API key to `LLM_API_KEY` in `.env`; `LLM_MODEL` defaults to `gemini-2.5-flash`. Chat is optional; it asks for confirmation before saving a supported proposal. Restart the backend after changing these values:
+```bash
+ollama pull qwen3:1.7b
+```
+
+Set `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`, and `OLLAMA_MODEL=qwen3:1.7b` in `.env`. The model runs locally, but chat is available only while Ollama is running and the model is installed. CPU inference may be slower. Jina web search remains optional and requires a Jina API key.
+
+To use Jina web search with Gemini, Grok, or Ollama, set `JINA_API_KEY` in `.env` and configure the selected chat provider. Search is used only for questions that appear to request current or external information, and only the current public query is sent to Jina; selected shipment context and conversation history are never sent to Jina. Search results are passed to the configured chat provider. Restart the backend after changing these values:
 
 ```bash
 docker compose up -d --build backend
 ```
 
-The key is only used by the backend. Chat messages and limited job context are sent to Google Gemini; do not include sensitive information unless your organization's Gemini usage terms allow it. The assistant can only propose supported changes, and a user must explicitly confirm a proposal before it is saved. Without an API key the assistant reports that it is not configured; frontend and backend features unrelated to chat continue to work.
+The assistant can propose events, ETA changes, containers, references, charges, payments and notes. Review each proposal before confirming. Payment proposals require a matching invoice or bill, currency, method and an explicit exchange rate for foreign currency. An unconfigured provider reports an error and leaves the shipment unchanged.
+
+The authenticated workspace includes an Assistant page. For Gemini, set `LLM_PROVIDER=gemini` and add a Google AI Studio API key to `LLM_API_KEY`; `LLM_MODEL` defaults to `gemini-3.8-flash`. Grok and Ollama are also supported. Chat asks for confirmation before saving a supported proposal. Restart the backend after changing provider settings:
+
+```bash
+docker compose up -d --build backend
+```
+
+Cloud-provider keys are only used by the backend. With Gemini or Grok, chat messages and limited job context are sent to the selected provider. With Ollama, chat is sent to the configured local Ollama service. The assistant only proposes supported changes, and a user must explicitly confirm a proposal before it is saved; provider failures do not change shipment data.
 
 ## Production deployment
 
-Copy `.env.production.example` to `.env.production` and protect the file. Set `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `DATABASE_URL` using the restricted `app_user` and the `db` host, a random `SESSION_SECRET` of at least 32 bytes, `CORS_ORIGINS` to the HTTPS public origin, and the selected provider key and model. URL encode special characters in database passwords. Never commit this configuration. The database URL uses `postgresql://app_user:PASSWORD@db:5432/shipment`.
+Copy `.env.production.example` to `.env.production` and protect the file. Set `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `DATABASE_URL` using the restricted `app_user` and the `db` host, a random `SESSION_SECRET` of at least 32 bytes, `CORS_ORIGINS` to the HTTPS public origin, and the selected provider key and model. Set `OLLAMA_BASE_URL` to an Ollama service reachable from the backend container when using Ollama. Set `JINA_API_KEY` to enable current-information web search with Gemini, Grok, or Ollama. URL encode special characters in database passwords. Never commit this configuration. The database URL uses `postgresql://app_user:PASSWORD@db:5432/shipment`.
 
 From Git Bash run the following commands. The initialization script creates the restricted database login on a fresh volume.
 
