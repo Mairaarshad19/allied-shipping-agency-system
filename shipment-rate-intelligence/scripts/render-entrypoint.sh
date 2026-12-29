@@ -27,12 +27,19 @@ SELECT format(
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user')
 \gexec
 SELECT format(
-  'ALTER ROLE app_user WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD %L',
+  'ALTER ROLE app_user WITH LOGIN PASSWORD %L',
   :'app_password'
 )
 WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user')
 \gexec
 SQL
+
+restricted_role="$(psql "$DATABASE_MIGRATION_URL" -X -q -A -t -v ON_ERROR_STOP=1 \
+  -c "SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls) FROM pg_roles WHERE rolname = 'app_user'")"
+if [[ "$restricted_role" != t ]]; then
+  echo "The app_user database role is missing or has elevated privileges; refusing to start." >&2
+  exit 1
+fi
 
 psql "$DATABASE_MIGRATION_URL" -X -q -v ON_ERROR_STOP=1 -c '
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
