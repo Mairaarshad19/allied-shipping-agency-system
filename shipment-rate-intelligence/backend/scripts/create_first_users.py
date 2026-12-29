@@ -49,6 +49,15 @@ def main() -> int:
                 (org_id, owner_email, password_hash, owner_name),
             )
             user_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                SELECT
+                    set_config('app.org_id', %s, true),
+                    set_config('app.user_id', %s, true),
+                    set_config('app.change_reason', %s, true)
+                """,
+                (str(org_id), str(user_id), "Initial workspace setup"),
+            )
             for seed_function in (
                 "seed_default_org_settings",
                 "seed_default_milestones",
