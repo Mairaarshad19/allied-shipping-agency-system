@@ -1,0 +1,34 @@
+databases:
+  - name: allied-shipping-demo-db
+    databaseName: shipment
+    user: migrator
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: allied-shipping-demo
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: ./shipment-rate-intelligence
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: allied-shipping-demo-db
+          property: connectionString
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: ""
+      - key: STORAGE_LOCAL_PATH
+        value: /tmp/asa-documents

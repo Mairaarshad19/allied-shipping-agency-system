@@ -83,6 +83,23 @@ bash scripts/migrate-production.sh
 docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
 ```
 
+### Free Render demo
+
+`shipment-rate-intelligence/render.yaml` defines a free Render web service and PostgreSQL database. The web service serves the frontend and API on one HTTPS origin, creates/updates the restricted `app_user` role, and applies migrations before starting. To deploy, push this repository to GitHub, sign in at Render, choose **New → Blueprint**, select the repository, set the Blueprint file path to `shipment-rate-intelligence/render.yaml`, and approve the listed free resources. The demo has no chatbot provider configured.
+
+Render's free database is temporary and can expire after its free period; free web services can sleep, and uploaded files are stored on ephemeral disk. Do not use this setup for client production data. Export anything needed before the database expires and before upgrading; test backups and restores before a paid handover.
+
+After the Blueprint finishes deploying, create the first owner from your own computer using the database's **external** connection string from the Render dashboard. Install the backend requirements if needed, then run in PowerShell from the project directory:
+
+```powershell
+python -m pip install -r backend/requirements.txt
+$env:DATABASE_MIGRATION_URL = Read-Host "Paste the Render external PostgreSQL connection string"
+python backend/scripts/create_first_users.py
+Remove-Item Env:DATABASE_MIGRATION_URL
+```
+
+Keep the connection string private and do not save it in `.env`, source control, or screenshots. If the startup logs report that the database role cannot be created, the Render database credentials do not allow the required `CREATEROLE` operation; stop there rather than running the app with the database owner account, because the app relies on restricted `app_user` permissions and row-level security.
+
 To provision the first owner, provide `DATABASE_MIGRATION_URL` in the shell from your secret manager as a migrator connection to `db:5432`, then run the following command. Remove the variable from the shell afterward.
 
 ```bash
